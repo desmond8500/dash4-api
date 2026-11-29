@@ -288,6 +288,20 @@ it('envoie le devis par e-mail avec le PDF, le passe à « Envoyé » et garde l
         && count($mail->attachments()) === 2);
 });
 
+it('joint le PDF sans la feuille de suivi à l\'e-mail ; au téléchargement elle est en option', function () {
+    Mail::fake();
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = quoteWithLines();
+    $pages = fn (string $pdf) => preg_match_all('#/Type\s*/Page[^s]#', $pdf);
+
+    $with = $this->get("/api/v1/quotes/{$quote['id']}/pdf")->assertOk()->getContent();
+    $without = $this->get("/api/v1/quotes/{$quote['id']}/pdf?tracking=0")->assertOk()->getContent();
+    expect($pages($with))->toBe($pages($without) + 1);
+
+    $this->postJson("/api/v1/quotes/{$quote['id']}/send", ['to' => ['client@example.sn'], 'subject' => 'Devis', 'message' => 'Ci-joint.'])->assertOk();
+    Mail::assertSent(QuoteMail::class, fn (QuoteMail $mail) => $pages($mail->files[0]['data']) === $pages($without));
+});
+
 it('refuse un envoi sans destinataire ou avec une adresse invalide', function () {
     Mail::fake();
     Sanctum::actingAs(userWithRole('sales'));
