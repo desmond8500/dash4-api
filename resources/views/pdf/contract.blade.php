@@ -11,8 +11,8 @@
 <title>Contrat {{ $contract->number }}</title>
 @include('pdf.partials.styles')
 <style>
-    h2 { font-size: 11pt; margin: 5mm 0 1.5mm; border-bottom: 1px solid #ddd; padding-bottom: 1mm; }
-    .sign td { width: 50%; height: 30mm; vertical-align: top; border: 1px solid #e5e7eb; padding: 2mm; }
+    h2 { font-size: 11pt; margin: 5mm 0 1.5mm; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
+    .sign td { width: 50%; height: 30mm; vertical-align: top; border: 1px solid #9ec5ff; padding: 2mm; }
 </style>
 </head>
 <body>
@@ -57,7 +57,7 @@
 
 <table class="sign" style="margin-top:8mm"><tr>
     <td><span class="muted">Pour {{ $company->name }}</span>
-        <div class="signs center" style="margin-top:2mm">@if ($signature)<img src="{{ $signature }}" alt="">@endif @if ($stamp)<img src="{{ $stamp }}" alt="">@endif</div></td>
+        <div style="margin-top:2mm">@include('pdf.partials.signature')</div></td>
     <td><span class="muted">Pour {{ $contract->client->name }} — date, nom, signature et cachet</span></td>
 </tr></table>
 </body>

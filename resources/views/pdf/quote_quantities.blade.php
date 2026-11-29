@@ -10,7 +10,7 @@
 <title>{{ basename($quantities->filename(), '.pdf') }}</title>
 @include('pdf.partials.styles')
 <style>
-    h2 { font-size: 13px; color: #1e3a8a; margin: 6mm 0 1mm; border-bottom: 1px solid #c7d2fe; padding-bottom: 1mm; }
+    h2 { font-size: 13px; color: #0a64e6; margin: 6mm 0 1mm; border-bottom: 2px solid #0a64e6; padding-bottom: 1mm; }
 </style>
 </head>
 <body>

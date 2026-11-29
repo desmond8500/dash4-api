@@ -286,11 +286,11 @@ class InvoiceController extends Controller
         return $this->full($invoice);
     }
 
-    /** GET /api/v1/invoices/{id}/pdf — un brouillon porte la mention « Brouillon ». */
+    /** GET /api/v1/invoices/{id}/pdf — un brouillon porte la mention « Brouillon » ; `tracking=0` : sans la page de suivi. */
     public function pdf(Request $request, Invoice $invoice): Response
     {
         $this->authorize('view', $invoice);
-        $pdf = QuotePdf::invoice($invoice);
+        $pdf = QuotePdf::invoice($invoice, $request->boolean('tracking', true));
         $filename = PdfName::invoice($invoice->loadMissing('client'));
 
         return $request->boolean('inline') ? $pdf->stream($filename) : $pdf->download($filename);
@@ -318,7 +318,7 @@ class InvoiceController extends Controller
         $this->authorize('update', $invoice);
         abort_if($invoice->isDraft(), 422, 'Émettez la facture avant de l\'envoyer.');
         $data = DocumentMailer::validate($request);
-        $files = [['name' => PdfName::invoice($invoice->loadMissing('client')), 'data' => QuotePdf::invoice($invoice)->output()]];
+        $files = [['name' => PdfName::invoice($invoice->loadMissing('client')), 'data' => QuotePdf::invoice($invoice, tracking: false)->output()]];
 
         DocumentMailer::send($invoice, $data, $files, $request->user(), "Facture {$invoice->number}");
 

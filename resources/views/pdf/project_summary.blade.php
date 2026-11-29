@@ -17,8 +17,8 @@
     .grid td { vertical-align: top; }
     .kpi { font-size: 13pt; font-weight: bold; }
     .bar { background: #e5e7eb; height: 6px; width: 100%; }
-    .bar div { background: #1690b7; height: 6px; }
-    h2 { font-size: 11pt; margin: 6mm 0 2mm; border-bottom: 1px solid #ddd; padding-bottom: 1mm; }
+    .bar div { background: #0a64e6; height: 6px; }
+    h2 { font-size: 11pt; margin: 6mm 0 2mm; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
 </style>
 </head>
 <body>

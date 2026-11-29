@@ -14,7 +14,6 @@
 @include('pdf.partials.styles')
 <style>
     .watermark { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 72px; color: rgba(220, 38, 38, 0.12); transform: rotate(-30deg); }
-    .paid { color: #15803d; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -22,40 +21,41 @@
 @if ($draft)<div class="watermark">BROUILLON</div>@endif
 @if ($invoice->status->value === 'cancelled')<div class="watermark">ANNULÉE</div>@endif
 
-<table class="meta"><tr>
-    <td style="width:55%">
-        <h1>Facture {{ $invoice->number ?? '(brouillon)' }}</h1>
-        <div><strong>{{ $invoice->title }}</strong></div>
-        @if ($invoice->project)<div class="muted">Projet : {{ $invoice->project->name }}</div>@endif
-        @if ($invoice->quote)<div class="muted">Devis : {{ $invoice->quote->number }}</div>@endif
-        <div class="muted">
-            Date : {{ $date($invoice->issued_at) ?? '—' }}
-            @if ($invoice->due_at) · À régler avant le {{ $date($invoice->due_at) }}@endif
-        </div>
+<table class="doc-parties"><tr>
+    <td style="width:58%">
+        <div><span class="label">Client :</span> {{ $invoice->client?->name }}</div>
+        @if ($invoice->client?->address)<div class="muted pre" style="font-size:9.5px">{{ $invoice->client->address }}</div>@endif
+        @if ($invoice->client?->phones->first() || $invoice->client?->emails->first())
+            <div class="muted" style="font-size:9.5px">{{ $invoice->client?->phones->first()?->number }}@if ($invoice->client?->phones->first() && $invoice->client?->emails->first()) · @endif{{ $invoice->client?->emails->first()?->address }}</div>
+        @endif
+        @if ($invoice->project)<div style="margin-top:1mm"><span class="label">Projet :</span> {{ $invoice->project->name }}</div>@endif
+        @if ($invoice->quote)<div><span class="label">Devis :</span> {{ $invoice->quote->number }}</div>@endif
     </td>
-    <td>
-        <div class="box">
-            <strong>{{ $invoice->client?->name }}</strong><br>
-            @if ($invoice->client?->address)<span class="pre">{{ $invoice->client->address }}</span><br>@endif
-            @if ($invoice->client?->phones->first()){{ $invoice->client->phones->first()->number }}<br>@endif
-            @if ($invoice->client?->emails->first()){{ $invoice->client->emails->first()->address }}@endif
-        </div>
+    <td class="doc-title">
+        <div class="type">{{ $invoice->quote_deposit_id ? "Facture d'acompte" : 'Facture' }}</div>
+        <div class="number">#{{ $invoice->number ?? 'brouillon' }}</div>
+        <div class="date">Émise le : {{ $date($invoice->issued_at) ?? '—' }}</div>
+        @if ($invoice->due_at)<div class="date">À régler avant le : {{ $date($invoice->due_at) }}</div>@endif
     </td>
 </tr></table>
+
+@if ($invoice->title)
+<div style="margin-top:4mm"><div class="label">Description</div><div style="font-size:11px">{{ $invoice->title }}</div></div>
+@endif
 
 @if ($invoice->introduction)<div class="md" style="margin-top:5mm">@markdown($invoice->introduction)</div>@endif
 
 <table class="lines">
     <thead><tr>
         <th>Désignation</th>
-        <th class="center" style="width:13%">Quantité</th>
-        <th class="num" style="width:17%">Prix unitaire</th>
-        <th class="num" style="width:18%">Montant</th>
+        <th class="center" style="width:12%">Quantité</th>
+        <th class="center" style="width:15%">Prix</th>
+        <th class="center" style="width:16%">Total</th>
     </tr></thead>
     <tbody>
     @foreach ($invoice->lines as $line)
         <tr>
-            <td><div class="pre">{{ $line->designation }}</div>@if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif</td>
+            <td><div class="pre designation">{{ $line->designation }}</div>@if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif</td>
             <td class="center">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif</td>
             <td class="num">{{ $money($line->unit_price) }}</td>
             <td class="num">{{ $money($line->line_total) }}</td>
@@ -64,48 +64,46 @@
     </tbody>
 </table>
 
-<table class="avoid-break" style="margin-top:6mm"><tr>
-    <td class="signs center" style="width:52%; vertical-align:middle">
-        @if ($signature)<img src="{{ $signature }}" alt="">@endif
-        @if ($stamp)<img src="{{ $stamp }}" alt="">@endif
-    </td>
+<table class="bottom avoid-break"><tr>
+    <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
     <td>
         <table class="totals">
-            <tr><td>Total hors taxes</td><td class="num">{{ $money($invoice->subtotal) }} {{ $symbol }}</td></tr>
+            <tr><td>TOTAL HT</td><td class="num">{{ $money($invoice->subtotal) }} {{ $symbol }}</td></tr>
             @if ($invoice->tax_mode->value === 'vat')
                 <tr><td>TVA ({{ $rate($invoice->vat_rate) }} %)</td><td class="num">{{ $money($invoice->tax_amount) }} {{ $symbol }}</td></tr>
-                <tr class="grand"><td>Total TTC</td><td class="num">{{ $money($invoice->total) }} {{ $symbol }}</td></tr>
+                <tr class="grand"><td>TOTAL TTC</td><td class="num">{{ $money($invoice->total) }} {{ $symbol }}</td></tr>
             @elseif ($invoice->tax_mode->value === 'brs')
                 <tr><td>Retenue BRS ({{ $rate($invoice->brs_rate) }} %)</td><td class="num">− {{ $money($invoice->tax_amount) }} {{ $symbol }}</td></tr>
-                <tr class="grand"><td>Net à payer</td><td class="num">{{ $money($invoice->total) }} {{ $symbol }}</td></tr>
+                <tr class="grand"><td>NET À PAYER</td><td class="num">{{ $money($invoice->total) }} {{ $symbol }}</td></tr>
             @else
-                <tr class="grand"><td>Total</td><td class="num">{{ $money($invoice->total) }} {{ $symbol }}</td></tr>
+                <tr class="grand"><td>TOTAL</td><td class="num">{{ $money($invoice->total) }} {{ $symbol }}</td></tr>
             @endif
             @if ($invoice->credited_amount > 0)
-                <tr><td>Avoir(s) {{ $invoice->creditNotes->pluck('number')->implode(', ') }}</td><td class="num">− {{ $money($invoice->credited_amount) }} {{ $symbol }}</td></tr>
+                <tr class="light"><td>Avoir(s) {{ $invoice->creditNotes->pluck('number')->implode(', ') }}</td><td class="num">− {{ $money($invoice->credited_amount) }} {{ $symbol }}</td></tr>
             @endif
             @if ($invoice->paid_amount > 0 || $invoice->credited_amount > 0)
-                @if ($invoice->paid_amount > 0)<tr><td>Déjà réglé</td><td class="num">− {{ $money($invoice->paid_amount) }} {{ $symbol }}</td></tr>@endif
-                <tr><td><strong>Reste à payer</strong></td><td class="num"><strong>{{ $money($invoice->remainingAmount()) }} {{ $symbol }}</strong></td></tr>
+                @if ($invoice->paid_amount > 0)<tr class="light"><td>Déjà réglé</td><td class="num">− {{ $money($invoice->paid_amount) }} {{ $symbol }}</td></tr>@endif
+                <tr><td>RESTE À PAYER</td><td class="num"><strong>{{ $money($invoice->remainingAmount()) }} {{ $symbol }}</strong></td></tr>
             @endif
         </table>
     </td>
 </tr></table>
 
-@if ($invoice->status->value === 'paid')<p class="paid" style="margin-top:4mm">Facture acquittée le {{ $date($invoice->paid_at) }}.</p>@endif
+@if ($invoice->status->value === 'paid')<p class="badge-paid" style="margin-top:4mm">Facture acquittée le {{ $date($invoice->paid_at) }}.</p>@endif
 
 @if ($invoice->payments->isNotEmpty())
 <div class="avoid-break" style="margin-top:5mm">
-    <strong>Paiements reçus</strong>
+    <div class="label" style="color:#0a64e6">Paiements reçus</div>
     <table class="lines" style="margin-top:2mm">
         <thead><tr><th style="width:18%">Date</th><th>Mode</th><th>Référence</th><th class="num" style="width:20%">Montant</th></tr></thead>
         @foreach ($invoice->payments as $payment)
-            <tr><td>{{ $date($payment->paid_at) }}</td><td>{{ $payment->method->label() }}</td><td>{{ $payment->reference }}</td><td class="num">{{ $money($payment->amount) }} {{ $symbol }}</td></tr>
+            <tr><td>{{ $date($payment->paid_at) }}</td><td>{{ $payment->method->label() }}</td><td>{{ $payment->reference }}</td><td class="num right">{{ $money($payment->amount) }} {{ $symbol }}</td></tr>
         @endforeach
     </table>
 </div>
 @endif
 
 @if ($invoice->payment_terms)<div class="avoid-break" style="margin-top:5mm"><strong>Modalités de paiement</strong><div class="md">@markdown($invoice->payment_terms)</div></div>@endif
+@include('pdf.partials.tracking')
 </body>
 </html>

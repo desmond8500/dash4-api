@@ -55,10 +55,7 @@
 <table class="avoid-break" style="margin-top:10mm"><tr>
     <td style="width:48%; vertical-align:top" class="box">
         <strong>Pour {{ $company->name }}</strong>
-        <div class="signs center" style="margin-top:2mm">
-            @if ($signature)<img src="{{ $signature }}" alt="">@endif
-            @if ($stamp)<img src="{{ $stamp }}" alt="">@endif
-        </div>
+        <div style="margin-top:2mm">@include('pdf.partials.signature')</div>
     </td>
     <td style="width:4%"></td>
     <td class="box" style="height:32mm; vertical-align:top">

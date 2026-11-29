@@ -25,8 +25,11 @@ use Illuminate\Support\Facades\Storage;
 /** PDF du devis, de sa proposition technique et de ses bordereaux. */
 final class QuotePdf
 {
-    /** @param bool|null $neutral version neutre (sans les informations de l'entreprise) ; null : réglage du devis */
-    public static function quote(Quote $quote, ?bool $neutral = null): DomPdf
+    /**
+     * @param  bool|null  $neutral  version neutre (sans les informations de l'entreprise) ; null : réglage du devis
+     * @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client)
+     */
+    public static function quote(Quote $quote, ?bool $neutral = null, bool $tracking = true): DomPdf
     {
         $quote->load([
             'client.phones', 'client.emails', 'project', 'bankAccount',
@@ -41,6 +44,7 @@ final class QuotePdf
             ...self::common($company),
             'quote' => $quote,
             'neutral' => $neutral,
+            'tracking' => $tracking && ! $neutral ? self::quoteTracking($quote) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
         ])->setPaper('a4');
@@ -132,7 +136,8 @@ final class QuotePdf
         ])->setPaper('a4');
     }
 
-    public static function invoice(Invoice $invoice): DomPdf
+    /** @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client) */
+    public static function invoice(Invoice $invoice, bool $tracking = true): DomPdf
     {
         $invoice->load(['client.phones', 'client.emails', 'project', 'quote', 'bankAccount', 'lines', 'payments', 'creditNotes']);
         $company = Company::current();
@@ -141,6 +146,7 @@ final class QuotePdf
         return Pdf::loadView('pdf.invoice', [
             ...self::common($company),
             'invoice' => $invoice,
+            'tracking' => $tracking && $invoice->status->value !== 'cancelled' ? self::invoiceTracking($invoice) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
         ])->setPaper('a4');
@@ -335,6 +341,71 @@ final class QuotePdf
             'main' => $cv->layout === 'two_columns' ? $sections->reject(fn ($s) => in_array($s->type, $side, true))->values() : $sections->values(),
             'aside' => $cv->layout === 'two_columns' ? $sections->filter(fn ($s) => in_array($s->type, $side, true))->values() : collect(),
         ])->setPaper('a4');
+    }
+
+    /**
+     * Suivi d'un devis : le devis (déposé = envoyé), puis chaque acompte (déposé = sa facture envoyée,
+     * payé = acompte reçu) et le solde ; sans acompte, le devis est payé quand ses factures le sont.
+     */
+    public static function quoteTracking(Quote $quote): array
+    {
+        $deposits = $quote->deposits()->with(['invoices' => fn ($q) => $q->with('emails')])->orderBy('due_date')->orderBy('id')->get();
+        $invoices = $quote->invoices()->whereIn('status', \App\Enums\InvoiceStatus::counted())->get();
+        $paidByInvoices = $quote->total > 0 && $invoices->filter(fn ($i) => $i->status === \App\Enums\InvoiceStatus::Paid)->sum('total') >= $quote->total;
+
+        $rows = [[
+            'label' => 'Devis '.$quote->number,
+            'amount' => $quote->total,
+            'deposited_at' => $quote->sent_at,
+            'payable' => $deposits->isEmpty(),
+            'paid' => $paidByInvoices,
+            'paid_at' => $paidByInvoices ? $invoices->max('paid_at') : null,
+        ]];
+        foreach ($deposits as $deposit) {
+            $rows[] = [
+                'label' => 'Acompte — '.$deposit->label,
+                'amount' => $deposit->amount,
+                'deposited_at' => $deposit->invoices->flatMap->emails->max('sent_at'),
+                'payable' => true,
+                'paid' => (bool) $deposit->is_paid,
+                'paid_at' => $deposit->paid_at,
+            ];
+        }
+        if ($deposits->isNotEmpty()) {
+            $rows[] = [
+                'label' => 'Solde',
+                'amount' => max(0, $quote->total - $deposits->sum('amount')),
+                'deposited_at' => null,
+                'payable' => true,
+                'paid' => false,
+                'paid_at' => null,
+            ];
+        }
+
+        return [
+            'type' => 'Devis', 'number' => $quote->number, 'client' => $quote->clientDisplayName(),
+            'project' => $quote->project?->name, 'title' => $quote->title, 'total' => $quote->total, 'rows' => $rows,
+        ];
+    }
+
+    /** Suivi d'une facture ou d'une facture d'acompte : déposée = envoyée au client, payée = acquittée. */
+    public static function invoiceTracking(Invoice $invoice): array
+    {
+        $paid = $invoice->status->value === 'paid';
+        $type = $invoice->quote_deposit_id ? "Facture d'acompte" : 'Facture';
+
+        return [
+            'type' => $type, 'number' => $invoice->number ?? '(brouillon)', 'client' => $invoice->client?->name,
+            'project' => $invoice->project?->name, 'title' => $invoice->title, 'total' => $invoice->total,
+            'rows' => [[
+                'label' => $type.' '.($invoice->number ?? '(brouillon)'),
+                'amount' => $invoice->total,
+                'deposited_at' => $invoice->emails->max('sent_at'),
+                'payable' => true,
+                'paid' => $paid,
+                'paid_at' => $paid ? $invoice->paid_at : null,
+            ]],
+        ];
     }
 
     private static function common(Company $company): array

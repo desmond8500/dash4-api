@@ -167,11 +167,12 @@ class QuoteController extends Controller
     /**
      * GET /api/v1/quotes/{id}/pdf — téléchargement (inline=1 : affichage dans le navigateur).
      * `neutral=1` / `neutral=0` : version neutre ou non pour ce téléchargement, sans changer le réglage du devis.
+     * `tracking=0` : sans la page de suivi « Déposé / Payé » en noir et blanc.
      */
     public function pdf(Request $request, Quote $quote): Response
     {
         $this->authorize('export', $quote);
-        $pdf = QuotePdf::quote($quote, $request->has('neutral') ? $request->boolean('neutral') : null);
+        $pdf = QuotePdf::quote($quote, $request->has('neutral') ? $request->boolean('neutral') : null, $request->boolean('tracking', true));
         $filename = PdfName::quote($quote->loadMissing('client'));
 
         return $request->boolean('inline') ? $pdf->stream($filename) : $pdf->download($filename);

@@ -8,7 +8,7 @@
 <title>DOE — {{ $project->name }}</title>
 @include('pdf.partials.styles')
 <style>
-    h2 { font-size: 13pt; margin: 6mm 0 2mm; border-bottom: 1px solid #ddd; padding-bottom: 1mm; }
+    h2 { font-size: 13pt; margin: 6mm 0 2mm; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
     h3 { font-size: 11pt; margin: 4mm 0 1.5mm; }
     .page-break { page-break-before: always; }
     /* Plans centrés sur la page, horizontalement et verticalement */

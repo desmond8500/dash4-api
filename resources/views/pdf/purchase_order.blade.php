@@ -60,11 +60,8 @@
     </tbody>
 </table>
 
-<table class="avoid-break" style="margin-top:6mm"><tr>
-    <td class="signs center" style="width:52%; vertical-align:middle">
-        @if ($signature)<img src="{{ $signature }}" alt="">@endif
-        @if ($stamp)<img src="{{ $stamp }}" alt="">@endif
-    </td>
+<table class="bottom avoid-break"><tr>
+    <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
     <td>
         <table class="totals">
             <tr><td>Total hors taxes</td><td class="num">{{ $money($purchase->subtotal) }} {{ $symbol }}</td></tr>

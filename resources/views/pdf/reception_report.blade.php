@@ -11,11 +11,11 @@
 @include('pdf.partials.styles')
 <style>
     .section { margin-top: 5mm; }
-    .section h3 { margin: 0 0 1.5mm; font-size: 11pt; border-bottom: 1px solid #ddd; padding-bottom: 1mm; }
+    .section h3 { margin: 0 0 1.5mm; font-size: 11pt; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
     .parties td { width: 25%; vertical-align: top; text-align: center; padding: 2mm; }
     .parties img { max-height: 16mm; max-width: 38mm; margin-bottom: 1mm; }
     .parties .role { font-size: 8px; text-transform: uppercase; color: #6b7280; }
-    .sign-grid td { width: 50%; height: 32mm; vertical-align: top; border: 1px solid #e5e7eb; padding: 2mm; }
+    .sign-grid td { width: 50%; height: 32mm; vertical-align: top; border: 1px solid #9ec5ff; padding: 2mm; }
     .lifted { color: #059669; }
     .checkbox { display: inline-block; width: 3mm; height: 3mm; border: 1px solid #374151; margin-right: 2mm; }
 </style>
@@ -102,10 +102,7 @@
 <table class="sign-grid section avoid-break"><tr>
     <td>
         <div class="role muted">Pour l'entreprise — {{ $company->name }}</div>
-        <div class="signs center" style="margin-top:2mm">
-            @if ($signature)<img src="{{ $signature }}" alt="">@endif
-            @if ($stamp)<img src="{{ $stamp }}" alt="">@endif
-        </div>
+        <div style="margin-top:2mm">@include('pdf.partials.signature')</div>
     </td>
     <td>
         <div class="role muted">Pour le client{{ $report->client_name ? ' — '.$report->client_name : '' }}</div>

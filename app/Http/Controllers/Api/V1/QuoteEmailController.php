@@ -72,7 +72,7 @@ class QuoteEmailController extends Controller
             return new QuoteResource($quote->refresh()->load(QuoteEditing::FULL));
         }
 
-        $files = [['name' => PdfName::quote($quote->loadMissing('client')), 'data' => QuotePdf::quote($quote)->output()]];
+        $files = [['name' => PdfName::quote($quote->loadMissing('client')), 'data' => QuotePdf::quote($quote, tracking: false)->output()]];
         if ($request->boolean('attach_proposal')) {
             $files[] = ['name' => PdfName::quote($quote, 'Proposition technique'), 'data' => QuotePdf::proposal($quote)->output()];
         }

@@ -15,31 +15,35 @@
 <body>
 @include('pdf.partials.header_footer', ['bank' => $neutral ? null : $quote->bankAccount, 'neutral' => $neutral])
 
-<table class="meta"><tr>
-    <td style="width:55%">
-        <h1>Devis {{ $quote->number }}</h1>
-        <div><strong>Objet :</strong> {{ $quote->title }}</div>
-        @if ($quote->project)<div class="muted">Projet : {{ $quote->project->name }}</div>@endif
-        <div class="muted">Date : {{ $date($quote->issued_at) }}@if ($quote->valid_until) · Valable jusqu'au {{ $date($quote->valid_until) }}@endif</div>
+<table class="doc-parties"><tr>
+    <td style="width:58%">
+        <div><span class="label">Client :</span> {{ $quote->clientDisplayName() }}</div>
+        @if ($quote->client?->address)<div class="muted pre" style="font-size:9.5px">{{ $quote->client->address }}</div>@endif
+        @if ($quote->client?->phones->first() || $quote->client?->emails->first())
+            <div class="muted" style="font-size:9.5px">{{ $quote->client?->phones->first()?->number }}@if ($quote->client?->phones->first() && $quote->client?->emails->first()) · @endif{{ $quote->client?->emails->first()?->address }}</div>
+        @endif
+        @if ($quote->project)<div style="margin-top:1mm"><span class="label">Projet :</span> {{ $quote->project->name }}</div>@endif
     </td>
-    <td>
-        <div class="box">
-            <strong>{{ $quote->clientDisplayName() }}</strong><br>
-            @if ($quote->client?->address)<span class="pre">{{ $quote->client->address }}</span><br>@endif
-            @if ($quote->client?->phones->first()){{ $quote->client->phones->first()->number }}<br>@endif
-            @if ($quote->client?->emails->first()){{ $quote->client->emails->first()->address }}@endif
-        </div>
+    <td class="doc-title">
+        <div class="type">Devis</div>
+        <div class="number">#{{ $quote->number }}</div>
+        <div class="date">Émis le : {{ $date($quote->issued_at) }}</div>
+        @if ($quote->valid_until)<div class="date">Valable jusqu'au : {{ $date($quote->valid_until) }}</div>@endif
     </td>
 </tr></table>
+
+@if ($quote->title)
+<div style="margin-top:4mm"><div class="label">Description</div><div style="font-size:11px">{{ $quote->title }}</div></div>
+@endif
 
 @if ($quote->introduction)<div class="md" style="margin-top:5mm">@markdown($quote->introduction)</div>@endif
 
 <table class="lines">
     <thead><tr>
         <th>Désignation</th>
-        <th class="center" style="width:13%">Quantité</th>
-        <th class="num" style="width:17%">Prix unitaire</th>
-        <th class="num" style="width:18%">Montant</th>
+        <th class="center" style="width:12%">Quantité</th>
+        <th class="center" style="width:15%">Prix</th>
+        <th class="center" style="width:16%">Total</th>
     </tr></thead>
     @foreach ($quote->sections as $section)
         <tbody>
@@ -47,7 +51,7 @@
         @foreach ($section->lines as $line)
             <tr @class(['zero' => $line->quantity == 0 || $line->unit_price == 0])>
                 <td>
-                    <div class="pre">{{ $line->designation }}</div>
+                    <div class="pre designation">{{ $line->designation }}</div>
                     @if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif
                 </td>
                 <td class="center">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif</td>
@@ -55,31 +59,28 @@
                 <td class="num">{{ $money($line->line_total) }}</td>
             </tr>
         @endforeach
-        <tr class="subtotal"><td colspan="3">Sous-total {{ $section->title }}</td><td class="num">{{ $money($section->lines->sum('line_total')) }}</td></tr>
+        <tr class="subtotal"><td colspan="3">Sous-total</td><td class="num right">{{ $money($section->lines->sum('line_total')) }} {{ $symbol }}</td></tr>
         </tbody>
     @endforeach
 </table>
 
-<table class="avoid-break" style="margin-top:6mm"><tr>
-    <td class="signs center" style="width:52%; vertical-align:middle">
-        @if ($signature)<img src="{{ $signature }}" alt="">@endif
-        @if ($stamp)<img src="{{ $stamp }}" alt="">@endif
-    </td>
+<table class="bottom avoid-break"><tr>
+    <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
     <td>
         <table class="totals">
-            <tr><td>Total hors taxes</td><td class="num">{{ $money($quote->subtotal) }} {{ $symbol }}</td></tr>
+            <tr><td>TOTAL HT</td><td class="num">{{ $money($quote->subtotal) }} {{ $symbol }}</td></tr>
             @if ($quote->discount_amount > 0)
-                <tr><td>Remise ({{ rtrim(rtrim(number_format($quote->discount_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">− {{ $money($quote->discount_amount) }} {{ $symbol }}</td></tr>
-                <tr><td>Net hors taxes</td><td class="num">{{ $money($quote->subtotal - $quote->discount_amount) }} {{ $symbol }}</td></tr>
+                <tr class="light"><td>Remise ({{ rtrim(rtrim(number_format($quote->discount_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">− {{ $money($quote->discount_amount) }} {{ $symbol }}</td></tr>
+                <tr class="light"><td>Net HT</td><td class="num">{{ $money($quote->subtotal - $quote->discount_amount) }} {{ $symbol }}</td></tr>
             @endif
             @if ($quote->tax_mode->value === 'vat')
                 <tr><td>TVA ({{ rtrim(rtrim(number_format($quote->vat_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">{{ $money($quote->tax_amount) }} {{ $symbol }}</td></tr>
-                <tr class="grand"><td>Total TTC</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
+                <tr class="grand"><td>TOTAL TTC</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
             @elseif ($quote->tax_mode->value === 'brs')
                 <tr><td>Retenue BRS ({{ rtrim(rtrim(number_format($quote->brs_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">− {{ $money($quote->tax_amount) }} {{ $symbol }}</td></tr>
-                <tr class="grand"><td>Net à payer</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
+                <tr class="grand"><td>NET À PAYER</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
             @else
-                <tr class="grand"><td>Total</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
+                <tr class="grand"><td>TOTAL</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
             @endif
         </table>
     </td>
@@ -87,7 +88,7 @@
 
 @if ($quote->deposits->isNotEmpty())
 <div class="avoid-break" style="margin-top:5mm">
-    <strong>Acomptes</strong>
+    <div class="label" style="color:#0a64e6">Acomptes</div>
     <table class="lines" style="margin-top:2mm">
         <thead><tr><th>Libellé</th><th style="width:20%">Échéance</th><th style="width:15%">État</th><th class="num" style="width:20%">Montant</th></tr></thead>
         @foreach ($quote->deposits as $deposit)
@@ -95,12 +96,12 @@
                 <td>{{ $deposit->label }}@if ($deposit->description)<div class="ref">{{ $deposit->description }}</div>@endif</td>
                 <td>{{ $date($deposit->due_date) ?: '—' }}</td>
                 <td>{{ $deposit->is_paid ? 'Reçu le '.$date($deposit->paid_at) : 'À régler' }}</td>
-                <td class="num">{{ $money($deposit->amount) }} {{ $symbol }}</td>
+                <td class="num right">{{ $money($deposit->amount) }} {{ $symbol }}</td>
             </tr>
         @endforeach
         @php $paid = $quote->deposits->where('is_paid', true)->sum('amount'); @endphp
         @if ($paid > 0)
-            <tr class="subtotal"><td colspan="3">Reste à payer</td><td class="num">{{ $money($quote->total - $paid) }} {{ $symbol }}</td></tr>
+            <tr class="subtotal"><td colspan="3">Reste à payer</td><td class="num right">{{ $money($quote->total - $paid) }} {{ $symbol }}</td></tr>
         @endif
     </table>
 </div>
@@ -118,5 +119,6 @@
 </div>
 
 @if ($company->terms && ! $neutral)<div style="page-break-before: always"><strong>Conditions générales</strong><div class="pre" style="font-size:8.5px">{{ $company->terms }}</div></div>@endif
+@include('pdf.partials.tracking')
 </body>
 </html>
