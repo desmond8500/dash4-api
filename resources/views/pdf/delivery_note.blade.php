@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('delivery_note'); @endphp
 @php
     $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', ' '), '0'), ',');
     $date = fn ($d) => $d?->format('d/m/Y');
@@ -7,7 +8,7 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>{{ $note->number }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 </head>
 <body>
 @include('pdf.partials.header_footer', ['bank' => null, 'showLogo' => $note->show_logo])

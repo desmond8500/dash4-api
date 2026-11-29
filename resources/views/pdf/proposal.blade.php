@@ -1,17 +1,18 @@
+@php $theme = \App\Support\PdfTheme::for('proposal'); @endphp
 @php
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
     $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', ' '), '0'), ',');
     $symbol = ['XOF' => 'F CFA', 'EUR' => '€', 'USD' => '$'][$currency] ?? $currency;
     $date = fn ($d) => $d?->format('d/m/Y');
     $clientName = $options['client_label'] ?: $quote->clientDisplayName();
-    $green = '#219c90';
+    $green = $theme['main'];
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>Proposition technique {{ $quote->number }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
     /* Mise en page des « Détails techniques » de Dash3 */
     .tech-title { font-size: 16px; font-weight: bold; text-transform: uppercase; color: {{ $green }}; padding-bottom: 1.5mm; border-bottom: 2px solid {{ $green }}; margin: 4mm 0 3mm; }

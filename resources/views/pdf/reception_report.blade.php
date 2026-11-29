@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('reception_report'); @endphp
 @php
     $date = fn ($d) => $d?->format('d/m/Y');
     $parties = collect(\App\Models\ReceptionReport::PARTIES)->filter(fn ($label, $key) => $report->{"{$key}_name"} || $logos[$key]);
@@ -8,14 +9,14 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>Procès-verbal de réception — {{ $report->title }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
     .section { margin-top: 5mm; }
-    .section h3 { margin: 0 0 1.5mm; font-size: 11pt; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
+    .section h3 { margin: 0 0 1.5mm; font-size: 11pt; border-bottom: 2px solid {{ $theme['main'] }}; color: {{ $theme['main'] }}; padding-bottom: 1mm; }
     .parties td { width: 25%; vertical-align: top; text-align: center; padding: 2mm; }
     .parties img { max-height: 16mm; max-width: 38mm; margin-bottom: 1mm; }
     .parties .role { font-size: 8px; text-transform: uppercase; color: #6b7280; }
-    .sign-grid td { width: 50%; height: 32mm; vertical-align: top; border: 1px solid #9ec5ff; padding: 2mm; }
+    .sign-grid td { width: 50%; height: 32mm; vertical-align: top; border: 1px solid {{ $theme['border'] }}; padding: 2mm; }
     .lifted { color: #059669; }
     .checkbox { display: inline-block; width: 3mm; height: 3mm; border: 1px solid #374151; margin-right: 2mm; }
 </style>

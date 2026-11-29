@@ -1,9 +1,10 @@
+@php $theme = \App\Support\PdfTheme::for(null); @endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>Plan — {{ $plan->name }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
     h1 { font-size: 15pt; margin: 0 0 1mm; }
     h2 { font-size: 12pt; margin: 5mm 0 2mm; }

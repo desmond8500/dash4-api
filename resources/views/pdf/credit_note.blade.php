@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('credit_note'); @endphp
 @php
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
     $symbol = ['XOF' => 'F CFA', 'EUR' => '€', 'USD' => '$'][$currency] ?? $currency;
@@ -9,7 +10,7 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>{{ $note->number }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 </head>
 <body>
 @include('pdf.partials.header_footer', ['bank' => $invoice->bankAccount])

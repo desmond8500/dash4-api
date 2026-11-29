@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('journal'); @endphp
 @php
     $date = fn ($d) => $d?->format('d/m/Y');
     $time = fn ($d) => $d?->format('H:i');
@@ -7,10 +8,10 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>Rapport d'intervention — {{ $journal->title }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
     .section { margin-top: 5mm; }
-    .section h3 { margin: 0 0 1.5mm; font-size: 11pt; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
+    .section h3 { margin: 0 0 1.5mm; font-size: 11pt; border-bottom: 2px solid {{ $theme['main'] }}; color: {{ $theme['main'] }}; padding-bottom: 1mm; }
     .photos td { width: 33%; padding: 1.5mm; vertical-align: top; text-align: center; }
     .photos img { max-width: 100%; max-height: 55mm; }
     .caption { font-size: 7.5pt; color: #666; }

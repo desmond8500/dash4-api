@@ -40,14 +40,14 @@ final class QuotePdf
         $neutral ??= (bool) $quote->is_neutral;
         $signatureOn = ! $neutral && $quote->show_signature && ($company->signatureSettings()['quote'] ?? true);
 
-        return Pdf::loadView('pdf.quote', [
+        return self::paged(Pdf::loadView('pdf.quote', [
             ...self::common($company),
             'quote' => $quote,
             'neutral' => $neutral,
             'tracking' => $tracking && ! $neutral ? self::quoteTracking($quote) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /**
@@ -79,13 +79,13 @@ final class QuotePdf
                 return [$article->id => $ok ? self::dataUri('public', $article->image_path) : null];
             })->filter()->all();
 
-        return Pdf::loadView('pdf.proposal', [
+        return self::paged(Pdf::loadView('pdf.proposal', [
             ...self::common($company),
             'quote' => $quote,
             'sections' => $sections,
             'photos' => $photos,
             'options' => $quote->proposalOptions(),
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /**
@@ -113,12 +113,12 @@ final class QuotePdf
         $quote = $quantities->quote->loadMissing(['client', 'project']);
         $company = Company::current();
 
-        return Pdf::loadView('pdf.quote_quantities', [
+        return self::paged(Pdf::loadView('pdf.quote_quantities', [
             ...self::common($company),
             'quote' => $quote,
             'quantities' => $quantities,
             'neutral' => $neutral ?? (bool) $quote->is_neutral,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     public static function deliveryNote(DeliveryNote $note): DomPdf
@@ -127,13 +127,13 @@ final class QuotePdf
         $company = Company::current();
         $signatureOn = $company->signatureSettings()['delivery_note'] ?? true;
 
-        return Pdf::loadView('pdf.delivery_note', [
+        return self::paged(Pdf::loadView('pdf.delivery_note', [
             ...self::common($company),
             'note' => $note,
             'quote' => $note->quote,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /** @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client) */
@@ -143,13 +143,13 @@ final class QuotePdf
         $company = Company::current();
         $signatureOn = $invoice->show_signature && ($company->signatureSettings()['invoice'] ?? true);
 
-        return Pdf::loadView('pdf.invoice', [
+        return self::paged(Pdf::loadView('pdf.invoice', [
             ...self::common($company),
             'invoice' => $invoice,
             'tracking' => $tracking && $invoice->status->value !== 'cancelled' ? self::invoiceTracking($invoice) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     public static function creditNote(\App\Models\CreditNote $note): DomPdf
@@ -158,18 +158,18 @@ final class QuotePdf
         $company = Company::current();
         $signatureOn = $company->signatureSettings()['invoice'] ?? true;
 
-        return Pdf::loadView('pdf.credit_note', [
+        return self::paged(Pdf::loadView('pdf.credit_note', [
             ...self::common($company),
             'note' => $note,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /** @param  array<string, mixed>  $data */
     public static function projectSummary(array $data): DomPdf
     {
-        return Pdf::loadView('pdf.project_summary', [...self::common(Company::current()), ...$data])->setPaper('a4');
+        return self::paged(Pdf::loadView('pdf.project_summary', [...self::common(Company::current()), ...$data])->setPaper('a4'));
     }
 
     public static function purchaseOrder(Purchase $purchase): DomPdf
@@ -178,12 +178,12 @@ final class QuotePdf
         $company = Company::current();
         $signatureOn = $company->signatureSettings()['purchase_order'] ?? true;
 
-        return Pdf::loadView('pdf.purchase_order', [
+        return self::paged(Pdf::loadView('pdf.purchase_order', [
             ...self::common($company),
             'purchase' => $purchase,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /** Rapport d'intervention : sections, intervenants et photos (12 au plus). */
@@ -206,12 +206,12 @@ final class QuotePdf
         $sectionPhotos = $journal->sections->mapWithKeys(fn ($s) => [$s->id => $images($s->documents, 9)]);
         $photos = $images($journal->documents, 12);
 
-        return Pdf::loadView('pdf.journal', [
+        return self::paged(Pdf::loadView('pdf.journal', [
             ...self::common(Company::current()),
             'journal' => $journal,
             'photos' => $photos,
             'sectionPhotos' => $sectionPhotos,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /** Procès-verbal de réception : parties et logos, systèmes réceptionnés, réserves, signatures. */
@@ -222,13 +222,13 @@ final class QuotePdf
         $signatureOn = $company->signatureSettings()['acceptance'] ?? true;
         $logos = collect(ReceptionReport::PARTIES)->mapWithKeys(fn ($label, $key) => [$key => self::dataUri('public', $report->{"{$key}_logo_path"})]);
 
-        return Pdf::loadView('pdf.reception_report', [
+        return self::paged(Pdf::loadView('pdf.reception_report', [
             ...self::common($company),
             'report' => $report,
             'logos' => $logos,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /** Fiche technique : en-tête, contact et tableau des zones. */
@@ -237,7 +237,7 @@ final class QuotePdf
         $sheet->load(['project.client', 'building', 'installedSystem', 'zones']);
         $rooms = Room::query()->whereIn('id', $sheet->zones->pluck('room_id')->filter())->with('level')->get()->keyBy('id');
 
-        return Pdf::loadView('pdf.sheet', [...self::common(Company::current()), 'sheet' => $sheet, 'rooms' => $rooms])->setPaper('a4');
+        return self::paged(Pdf::loadView('pdf.sheet', [...self::common(Company::current()), 'sheet' => $sheet, 'rooms' => $rooms])->setPaper('a4'));
     }
 
     /**
@@ -264,12 +264,12 @@ final class QuotePdf
         // Plans joints au dossier : aperçus de l'éditeur (repères et légende), sinon l'image d'origine
         $planImages = $project->plans->take(20)->mapWithKeys(fn ($p) => [$p->id => self::planPages($p)])->filter();
 
-        return Pdf::loadView('pdf.doe', [
+        return self::paged(Pdf::loadView('pdf.doe', [
             ...self::common(Company::current()),
             'project' => $project,
             'places' => $places,
             'planImages' => $planImages,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /**
@@ -317,12 +317,12 @@ final class QuotePdf
 
         $signatureOn = $company->signatureSettings()['contract'] ?? true;
 
-        return Pdf::loadView('pdf.contract', [
+        return self::paged(Pdf::loadView('pdf.contract', [
             ...self::common($company),
             'contract' => $contract,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
-        ])->setPaper('a4');
+        ])->setPaper('a4'));
     }
 
     /** CV de l'espace personnel : une ou deux colonnes, couleur et police choisies. */
@@ -461,6 +461,26 @@ final class QuotePdf
         ];
     }
 
+    /**
+     * Numéro de page « Page 3 / 5 » en bas à droite de chaque page. Écrit après le rendu, car DomPDF
+     * ne connaît pas le nombre total de pages pendant la mise en page (counter(pages) en CSS donne
+     * le nombre de pages déjà faites : « 1 / 1 », « 2 / 2 »…).
+     */
+    private static function paged(DomPdf $pdf): DomPdf
+    {
+        $pdf->render();
+        $pdf->getDomPDF()->getCanvas()->page_script(function (int $page, int $pages, $canvas, $fontMetrics) {
+            $font = $fontMetrics->getFont('DejaVu Sans');
+            $text = "Page {$page} / {$pages}";
+            $size = 7;
+            $x = $canvas->get_width() - 14 * 72 / 25.4 - $fontMetrics->getTextWidth($text, $font, $size);
+            $y = $canvas->get_height() - 5.5 * 72 / 25.4; // sous le pied de page
+            $canvas->text($x, $y, $text, $font, $size, [0.42, 0.45, 0.5]);
+        });
+
+        return $pdf;
+    }
+
     private static function common(Company $company): array
     {
         return [
@@ -498,13 +518,13 @@ final class QuotePdf
         $pages = self::planPages($plan);
         $markers = $plan->markers->sortBy(fn ($m) => [$m->layerId() ?? PHP_INT_MAX, $m->page, $m->label ?? $m->equipment?->name])->values();
 
-        return Pdf::loadView('pdf.plan', [
+        return self::paged(Pdf::loadView('pdf.plan', [
             ...self::common(Company::current()),
             'plan' => $plan,
             'pages' => $pages,
             'markers' => $markers,
             'landscape' => $plan->renders ? collect($plan->renders)->contains(fn ($r) => ($r['width'] ?? 0) > ($r['height'] ?? 0)) : false,
-        ])->setPaper('a4', $plan->renders && collect($plan->renders)->contains(fn ($r) => ($r['width'] ?? 0) > ($r['height'] ?? 0)) ? 'landscape' : 'portrait');
+        ])->setPaper('a4', $plan->renders && collect($plan->renders)->contains(fn ($r) => ($r['width'] ?? 0) > ($r['height'] ?? 0)) ? 'landscape' : 'portrait'));
     }
 
     public static function dataUri(string $disk, ?string $path): ?string

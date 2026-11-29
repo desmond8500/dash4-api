@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('quote'); @endphp
 @php
     /** Montant en F CFA : « 1 250 000 » (sans décimales). */
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
@@ -10,7 +11,7 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>{{ $quote->number }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 </head>
 <body>
 @include('pdf.partials.header_footer', ['bank' => $neutral ? null : $quote->bankAccount, 'neutral' => $neutral])
@@ -88,7 +89,7 @@
 
 @if ($quote->deposits->isNotEmpty())
 <div class="avoid-break" style="margin-top:5mm">
-    <div class="label" style="color:#0a64e6">Acomptes</div>
+    <div class="label" style="color:{{ $theme['main'] }}">Acomptes</div>
     <table class="lines" style="margin-top:2mm">
         <thead><tr><th>Libellé</th><th style="width:20%">Échéance</th><th style="width:15%">État</th><th class="num" style="width:20%">Montant</th></tr></thead>
         @foreach ($quote->deposits as $deposit)

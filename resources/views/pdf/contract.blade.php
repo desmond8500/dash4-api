@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('contract'); @endphp
 @php
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
     $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', ' '), '0'), ',');
@@ -9,10 +10,10 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>Contrat {{ $contract->number }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
-    h2 { font-size: 11pt; margin: 5mm 0 1.5mm; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
-    .sign td { width: 50%; height: 30mm; vertical-align: top; border: 1px solid #9ec5ff; padding: 2mm; }
+    h2 { font-size: 11pt; margin: 5mm 0 1.5mm; border-bottom: 2px solid {{ $theme['main'] }}; color: {{ $theme['main'] }}; padding-bottom: 1mm; }
+    .sign td { width: 50%; height: 30mm; vertical-align: top; border: 1px solid {{ $theme['border'] }}; padding: 2mm; }
 </style>
 </head>
 <body>

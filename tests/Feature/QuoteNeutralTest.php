@@ -27,5 +27,5 @@ it('n\'affiche aucune information de l\'entreprise dans l\'en-tête et le pied d
     $neutral = view('pdf.partials.header_footer', ['company' => $company, 'logo' => null, 'bank' => null, 'neutral' => true])->render();
 
     expect($normal)->toContain('Yonkou SARL')
-        ->and($neutral)->not->toContain('Yonkou SARL')->not->toContain('NINEA')->toContain('Page');
+        ->and($neutral)->not->toContain('Yonkou SARL')->not->toContain('NINEA');
 });

@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for($invoice->quote_deposit_id ? 'deposit' : 'invoice'); @endphp
 @php
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
     $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', ' '), '0'), ',');
@@ -11,7 +12,7 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>{{ $invoice->number ?? 'Brouillon' }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
     .watermark { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 72px; color: rgba(220, 38, 38, 0.12); transform: rotate(-30deg); }
 </style>
@@ -93,7 +94,7 @@
 
 @if ($invoice->payments->isNotEmpty())
 <div class="avoid-break" style="margin-top:5mm">
-    <div class="label" style="color:#0a64e6">Paiements reçus</div>
+    <div class="label" style="color:{{ $theme['main'] }}">Paiements reçus</div>
     <table class="lines" style="margin-top:2mm">
         <thead><tr><th style="width:18%">Date</th><th>Mode</th><th>Référence</th><th class="num" style="width:20%">Montant</th></tr></thead>
         @foreach ($invoice->payments as $payment)

@@ -1,9 +1,10 @@
+@php $theme = \App\Support\PdfTheme::for(null); @endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>{{ $sheet->title }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 </head>
 <body>
 @include('pdf.partials.header_footer', ['bank' => null])

@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('project_summary'); @endphp
 @php
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
     $symbol = ['XOF' => 'F CFA', 'EUR' => '€', 'USD' => '$'][$currency] ?? $currency;
@@ -12,13 +13,13 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>Résumé — {{ $project->name }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
     .grid td { vertical-align: top; }
     .kpi { font-size: 13pt; font-weight: bold; }
     .bar { background: #e5e7eb; height: 6px; width: 100%; }
-    .bar div { background: #0a64e6; height: 6px; }
-    h2 { font-size: 11pt; margin: 6mm 0 2mm; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
+    .bar div { background: {{ $theme['main'] }}; height: 6px; }
+    h2 { font-size: 11pt; margin: 6mm 0 2mm; border-bottom: 2px solid {{ $theme['main'] }}; color: {{ $theme['main'] }}; padding-bottom: 1mm; }
 </style>
 </head>
 <body>

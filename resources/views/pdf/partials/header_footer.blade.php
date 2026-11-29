@@ -1,11 +1,8 @@
 {{-- En-tête et pied de page des PDF (modèle des devis Dash3) : logo et nom à gauche, coordonnées à droite,
      filet bleu ; pied avec mentions légales (et banque si $bank).
-     $neutral : document neutre, sans aucune information de l'entreprise (seulement le numéro de page). --}}
-@if ($neutral ?? false)
-<footer>
-    <div class="page">Page </div>
-</footer>
-@else
+     $neutral : document neutre, sans aucune information de l'entreprise.
+     Le numéro de page « Page 3 / 5 » est écrit par QuotePdf::paged() après le rendu. --}}
+@if (! ($neutral ?? false))
 <header>
     <table><tr>
         <td style="width:60%">
@@ -29,6 +26,5 @@
     @if ($company->share_capital) — Capital : {{ $company->share_capital }}@endif
     @if (isset($bank) && $bank) — {{ $bank->bank_name }} : {{ $bank->account_number }}@if ($bank->iban) · IBAN {{ $bank->iban }}@endif @if ($bank->bic) · BIC {{ $bank->bic }}@endif @endif
     @if ($company->legal_mentions)<br>{{ $company->legal_mentions }}@endif
-    <div class="page">Page </div>
 </footer>
 @endif

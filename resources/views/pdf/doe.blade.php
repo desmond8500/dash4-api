@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('doe'); @endphp
 @php
     $place = fn ($e) => $e->room_id ? ($places['r'.$e->room_id] ?? null) : ($e->level_id ? ($places['l'.$e->level_id] ?? null) : null);
 @endphp
@@ -6,9 +7,9 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>DOE — {{ $project->name }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
-    h2 { font-size: 13pt; margin: 6mm 0 2mm; border-bottom: 2px solid #0a64e6; color: #0a64e6; padding-bottom: 1mm; }
+    h2 { font-size: 13pt; margin: 6mm 0 2mm; border-bottom: 2px solid {{ $theme['main'] }}; color: {{ $theme['main'] }}; padding-bottom: 1mm; }
     h3 { font-size: 11pt; margin: 4mm 0 1.5mm; }
     .page-break { page-break-before: always; }
     /* Plans centrés sur la page, horizontalement et verticalement */

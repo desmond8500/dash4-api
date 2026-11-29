@@ -1,3 +1,4 @@
+@php $theme = \App\Support\PdfTheme::for('quote_quantities'); @endphp
 @php
     $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', ' '), '0'), ',');
     $date = fn ($d) => $d?->format('d/m/Y');
@@ -8,9 +9,9 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>{{ basename($quantities->filename(), '.pdf') }}</title>
-@include('pdf.partials.styles')
+@include('pdf.partials.styles', ['theme' => $theme])
 <style>
-    h2 { font-size: 13px; color: #0a64e6; margin: 6mm 0 1mm; border-bottom: 2px solid #0a64e6; padding-bottom: 1mm; }
+    h2 { font-size: 13px; color: {{ $theme['main'] }}; margin: 6mm 0 1mm; border-bottom: 2px solid {{ $theme['main'] }}; padding-bottom: 1mm; }
 </style>
 </head>
 <body>
