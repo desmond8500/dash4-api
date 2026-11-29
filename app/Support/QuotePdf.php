@@ -382,10 +382,56 @@ final class QuotePdf
             ];
         }
 
+        $sections = $quote->relationLoaded('sections')
+            ? $quote->sections
+            : $quote->sections()->where('is_visible', true)->with('lines')->get();
+        $totals = [['label' => 'Total HT', 'value' => $quote->subtotal]];
+        if ($quote->discount_amount > 0) {
+            $totals[] = ['label' => 'Remise ('.self::rate($quote->discount_rate).' %)', 'value' => -$quote->discount_amount];
+            $totals[] = ['label' => 'Net HT', 'value' => $quote->subtotal - $quote->discount_amount];
+        }
+
         return [
             'type' => 'Devis', 'number' => $quote->number, 'client' => $quote->clientDisplayName(),
             'project' => $quote->project?->name, 'title' => $quote->title, 'total' => $quote->total, 'rows' => $rows,
+            'date' => $quote->issued_at,
+            'sections' => $sections->map(fn ($section) => [
+                'title' => $section->title,
+                'lines' => $section->lines->map(fn ($l) => self::trackingLine($l))->all(),
+                'subtotal' => $section->lines->sum('line_total'),
+            ])->all(),
+            'totals' => [...$totals, ...self::taxTotals($quote)],
         ];
+    }
+
+    /** Ligne de devis ou de facture pour le récapitulatif de la page de suivi. */
+    private static function trackingLine(object $line): array
+    {
+        return [
+            'designation' => $line->designation, 'quantity' => $line->quantity, 'unit' => $line->unit,
+            'unit_price' => $line->unit_price, 'total' => $line->line_total,
+        ];
+    }
+
+    /** Taxe et total final d'un devis ou d'une facture (TVA, retenue BRS ou sans taxe). */
+    private static function taxTotals(Quote|Invoice $doc): array
+    {
+        return match ($doc->tax_mode->value) {
+            'vat' => [
+                ['label' => 'TVA ('.self::rate($doc->vat_rate).' %)', 'value' => $doc->tax_amount],
+                ['label' => 'Total TTC', 'value' => $doc->total, 'grand' => true],
+            ],
+            'brs' => [
+                ['label' => 'Retenue BRS ('.self::rate($doc->brs_rate).' %)', 'value' => -$doc->tax_amount],
+                ['label' => 'Net à payer', 'value' => $doc->total, 'grand' => true],
+            ],
+            default => [['label' => 'Total', 'value' => $doc->total, 'grand' => true]],
+        };
+    }
+
+    private static function rate(mixed $value): string
+    {
+        return rtrim(rtrim(number_format((float) $value, 2, ',', ''), '0'), ',');
     }
 
     /** Suivi d'une facture ou d'une facture d'acompte : déposée = envoyée au client, payée = acquittée. */
@@ -397,6 +443,13 @@ final class QuotePdf
         return [
             'type' => $type, 'number' => $invoice->number ?? '(brouillon)', 'client' => $invoice->client?->name,
             'project' => $invoice->project?->name, 'title' => $invoice->title, 'total' => $invoice->total,
+            'date' => $invoice->issued_at,
+            'sections' => [[
+                'title' => null,
+                'lines' => $invoice->lines->map(fn ($l) => self::trackingLine($l))->all(),
+                'subtotal' => null,
+            ]],
+            'totals' => [['label' => 'Total HT', 'value' => $invoice->subtotal], ...self::taxTotals($invoice)],
             'rows' => [[
                 'label' => $type.' '.($invoice->number ?? '(brouillon)'),
                 'amount' => $invoice->total,

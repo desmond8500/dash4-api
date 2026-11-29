@@ -51,12 +51,12 @@
     .ref { font-size: 8px; color: #6b7280; font-weight: normal; }
     .zero td { color: #9ca3af; }
 
-    /* Bloc du bas : signature et cachet à gauche, totaux encadrés à droite */
-    .bottom { margin-top: 5mm; border: 1px solid #111827; }
-    .bottom > tbody > tr > td, .bottom > tr > td { vertical-align: middle; padding: 2mm; }
-    .bottom .sign-cell { border-right: 1px solid #111827; text-align: center; }
-    .totals td { padding: 2mm 2.5mm; font-size: 11.5px; font-weight: bold; border: 1px solid #6b7280; background: #e8edf5; }
-    .totals .grand td { font-size: 12.5px; background: #0a64e6; color: #fff; border-color: #0a64e6; }
+    /* Bloc du bas, sans cadre : signature et cachet à gauche, totaux à droite */
+    .bottom { margin-top: 5mm; }
+    .bottom > tbody > tr > td, .bottom > tr > td { vertical-align: middle; padding: 2mm 0; }
+    .bottom .sign-cell { text-align: center; }
+    .totals td { padding: 2mm 2.5mm; font-size: 11.5px; font-weight: bold; background: #e8edf5; border-bottom: 1px solid #fff; }
+    .totals .grand td { font-size: 12.5px; background: #0a64e6; color: #fff; }
     .totals .light td { font-weight: normal; background: #fff; }
 
     .signs { width: auto; margin: 0 auto; }

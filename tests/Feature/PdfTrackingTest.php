@@ -48,8 +48,26 @@ it('suit une facture acquittée et affiche les cases cochées en noir et blanc',
         ->and($row['paid'])->toBeTrue()->and($row['paid_at']->toDateString())->toBe('2026-11-25');
 
     $html = view('pdf.partials.tracking', ['tracking' => $tracking, 'currency' => 'XOF'])->render();
-    expect($html)->toContain('Suivi — Facture FAC-2026-0001')->toContain('Déposé')->toContain('Payé')
+    expect($html)->toContain('Facture #FAC-2026-0001')->toContain('Déposé')->toContain('Payé')
         ->toContain('21/11/2026')->toContain('25/11/2026')->toContain('97 200');
+});
+
+it('reprend tout le devis en noir et blanc sur la page de suivi : sections, lignes, totaux, à faire et observations', function () {
+    $quote = Quote::factory()->create(['title' => 'Remplacement d\'un moniteur']);
+    $section = $quote->sections()->create(['title' => 'Vidéo surveillance', 'is_visible' => true]);
+    $section->lines()->create(['designation' => 'Moniteur 22 pouces', 'quantity' => 2, 'unit_cost' => 50_000, 'coefficient' => 1.2]);
+    $quote->sections()->create(['title' => 'Section masquée', 'is_visible' => false]);
+    $quote->recalculate();
+
+    $tracking = QuotePdf::quoteTracking($quote->refresh());
+    expect($tracking['sections'])->toHaveCount(1)
+        ->and($tracking['sections'][0]['lines'][0]['total'])->toBe(120_000)
+        ->and(collect($tracking['totals'])->firstWhere('grand', true)['label'])->toBe('Total TTC');
+
+    $html = view('pdf.partials.tracking', ['tracking' => $tracking, 'currency' => 'XOF'])->render();
+    expect($html)->toContain('Devis #'.$quote->number)->toContain('Vidéo surveillance')->toContain('Moniteur 22 pouces')->toContain('120 000')
+        ->toContain('Total TTC')->toContain('Déposé')->toContain('Observations')
+        ->not->toContain('Section masquée');
 });
 
 it('n\'ajoute pas la page de suivi sans données de suivi', function () {
