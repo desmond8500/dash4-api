@@ -66,7 +66,7 @@ On peut ne reprendre qu'une partie avec `--only=clients --only=contacts…` (dan
 | `invoice_bls` | `delivery_notes` | Numéro `BL-D3-{id}` ; « livraison » → bordereau de livraison, sinon de travaux |
 | `invoice_documents` | `documents` du devis | Lignes sans fichier (« _ ») ignorées |
 | `factures` | `invoices` | Numéro = référence ; une ligne au montant de la facture ; « payé » → payée, avec un paiement (moyen « autre ») |
-| `forfaits` | `flat_rates` | |
+| `forfaits` | `flat_rates` + `articles` | Chaque forfait devient aussi un article « Main-d'œuvre / forfait » (coût = prix, coefficient 1) pour l'ajouter aux devis ; même désignation et même prix → un seul article ; un forfait déjà lié à un article dans Dash3 garde cet article ; relancer `--only=flat_rates` ajoute les articles aux forfaits déjà repris |
 | `achats`, `achat_rows`, `achat_factures` | `purchases`, `purchase_lines`, documents | Numéro `BC-D3-{id}` ; « Acheté » → reçu ; remise de Dash3 comprise dans le total ; TVA 18 % si une ligne en a ; sans fournisseur → « Fournisseur non renseigné (Dash3) » ; le stock n'est pas modifié (déjà dans la quantité des articles) |
 | `transactions` | `transactions` | crédit → entrée, débit → sortie |
 | `tasks` | `tasks` | Statuts 1 à 4 → à faire, en cours, bloquée, terminée ; priorités basse, normale, haute ; sans personne affectée (Dash3 n'a qu'un compte) |

@@ -693,6 +693,43 @@ class Dash3Importer
                 'price' => (float) ($this->v($r, 'price') ?? 0),
             ], deletedAt: false);
         }
+        $this->flatRateArticles();
+    }
+
+    /**
+     * Chaque forfait repris de Dash3 devient aussi un article (catégorie « Main-d'œuvre / forfait »),
+     * pour pouvoir l'ajouter à un devis comme les autres articles. Coût = prix du forfait, coefficient 1.
+     * Un forfait déjà lié à un article dans Dash3 garde cet article. Les forfaits de même désignation et
+     * de même prix (le même forfait pour plusieurs clients) partagent un seul article.
+     * Relançable : un forfait qui a déjà son article n'en reçoit pas un deuxième.
+     */
+    private function flatRateArticles(): void
+    {
+        $existing = [];
+        foreach (DB::table('flat_rates')->whereNotNull('legacy_id')->whereNull('article_id')->whereNull('deleted_at')->orderBy('id')->get() as $f) {
+            $key = mb_strtolower(trim($f->designation)).'|'.(float) $f->price;
+            $articleId = $existing[$key] ??= DB::table('articles')->whereNull('deleted_at')->where('category', QuoteLineCategory::Service->value)
+                ->where('designation', $f->designation)->where('unit_cost', $f->price)->where('coefficient', 1)->value('id');
+            if (! $articleId) {
+                $articleId = $existing[$key] = DB::table('articles')->insertGetId([
+                    'designation' => $f->designation,
+                    'description' => $f->description,
+                    'category' => QuoteLineCategory::Service->value,
+                    'unit' => $f->unit,
+                    'unit_cost' => (float) $f->price,
+                    'coefficient' => 1,
+                    'quantity' => 0,
+                    'is_active' => true,
+                    'created_by' => $this->owner->id,
+                    'created_at' => $f->created_at ?? $this->now,
+                    'updated_at' => $this->now,
+                ]);
+                $this->count('articles (forfaits)', 'created');
+            } else {
+                $this->count('articles (forfaits)', 'existing');
+            }
+            DB::table('flat_rates')->where('id', $f->id)->update(['article_id' => $articleId, 'updated_at' => $this->now]);
+        }
     }
 
     // ─── Achats et comptabilité ──────────────────────────────────────────────────

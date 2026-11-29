@@ -96,7 +96,13 @@ beforeEach(function () {
     dash3('invoice_systems', [['id' => 1, 'name' => 'Vidéo', 'icon' => 'camera']]);
     dash3('invoice_models', [['id' => 1, 'invoice_system_id' => 1, 'name' => 'Kit 4 caméras']]);
     dash3('invoice_model_rows', [['id' => 1, 'invoice_model_id' => 1, 'designation' => null, 'description' => 'Câble', 'coef' => 1.2, 'reference' => '_', 'quantite' => 50, 'prix' => 700, 'priorite_id' => 5, 'article_id' => 6]]);
-    dash3('forfaits', [['id' => 1, 'designation' => 'Diagnostic', 'price' => 30000, 'client_id' => 1]]);
+    dash3('forfaits', [
+        ['id' => 1, 'designation' => 'Diagnostic', 'description' => 'Visite et diagnostic', 'price' => 30000, 'client_id' => 1],
+        // Le même forfait pour un autre client : un seul article
+        ['id' => 2, 'designation' => 'Diagnostic', 'price' => 30000, 'client_id' => 2],
+        // Forfait déjà lié à un article dans Dash3 : il le garde
+        ['id' => 3, 'designation' => 'Pose caméra', 'price' => 15000, 'client_id' => 1, 'article_id' => 5],
+    ]);
 
     dash3('achats', [['id' => 1, 'provider_id' => null, 'name' => 'Câble', 'date' => '2025-06-03', 'status' => 'Acheté', 'remise' => 0.2]]);
     dash3('achat_rows', [['id' => 1, 'achat_id' => 1, 'designation' => 'Câble SYT', 'quantite' => 10, 'prix' => 1000, 'tva' => 0.18, 'article_id' => 6]]);
@@ -188,6 +194,16 @@ it('reprend les données de Dash3 avec les cas difficiles', function () {
     expect(DB::table('providers')->where('id', $purchase->provider_id)->value('name'))->toBe('Fournisseur non renseigné (Dash3)');
     expect(DB::table('transactions')->value('direction'))->toBe('in');
 
+    // Forfaits : repris et ajoutés comme articles (main-d'œuvre / forfait, coût = prix, coefficient 1)
+    $diagnostic = DB::table('articles')->where('designation', 'Diagnostic')->get();
+    expect($diagnostic)->toHaveCount(1);
+    expect($diagnostic[0]->category)->toBe('service')->and((float) $diagnostic[0]->unit_cost)->toBe(30000.0)
+        ->and((float) $diagnostic[0]->coefficient)->toBe(1.0)->and($diagnostic[0]->description)->toBe('Visite et diagnostic')
+        ->and($diagnostic[0]->legacy_id)->toBeNull();
+    expect(DB::table('flat_rates')->whereIn('legacy_id', [1, 2])->pluck('article_id')->unique()->all())->toBe([$diagnostic[0]->id]);
+    expect(DB::table('flat_rates')->where('legacy_id', 3)->value('article_id'))->toBe($camera->id);
+    expect(DB::table('articles')->where('designation', 'Pose caméra')->exists())->toBeFalse();
+
     // Tâches, journaux et intervenants
     $task = DB::table('tasks')->where('legacy_id', 1)->first();
     expect($task->status)->toBe('done')->and($task->priority)->toBe('high')->and($task->completed_at)->not->toBeNull();
@@ -224,7 +240,7 @@ it('reprend les données de Dash3 avec les cas difficiles', function () {
     expect($json['missing_files'])->toBe([]);
 
     // Relancée : rien n'est créé deux fois
-    $before = collect(['clients', 'quotes', 'quote_lines', 'stock_movements', 'documents', 'notes', 'links', 'equipment', 'journal_sections', 'cv_items'])
+    $before = collect(['clients', 'articles', 'flat_rates', 'quotes', 'quote_lines', 'stock_movements', 'documents', 'notes', 'links', 'equipment', 'journal_sections', 'cv_items'])
         ->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()]);
     dash3('clients', [['id' => 3, 'name' => 'Nouveau client', 'type' => 'Entreprise', 'status' => 1]]);
     $this->artisan('dash3:import', ['--files' => $this->files])->assertSuccessful();
