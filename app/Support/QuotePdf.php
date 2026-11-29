@@ -28,8 +28,9 @@ final class QuotePdf
     /**
      * @param  bool|null  $neutral  version neutre (sans les informations de l'entreprise) ; null : réglage du devis
      * @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client)
+     * @param  bool  $proposal  proposition technique à la suite du devis, dans le même PDF
      */
-    public static function quote(Quote $quote, ?bool $neutral = null, bool $tracking = true): DomPdf
+    public static function quote(Quote $quote, ?bool $neutral = null, bool $tracking = true, bool $proposal = false): DomPdf
     {
         $quote->load([
             'client.phones', 'client.emails', 'project', 'bankAccount',
@@ -48,6 +49,8 @@ final class QuotePdf
             'quote' => $quote,
             'neutral' => $neutral,
             'tracking' => $tracking && ! $neutral ? self::quoteTracking($quote) : null,
+            // Instance à part : la proposition ne garde que les centrales et organes des sections
+            'proposal' => $proposal ? self::proposalData(Quote::query()->findOrFail($quote->id)) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
         ])->setPaper('a4'));
@@ -60,12 +63,25 @@ final class QuotePdf
      */
     public static function proposal(Quote $quote): DomPdf
     {
+        return self::paged(Pdf::loadView('pdf.proposal', [
+            ...self::common(Company::current()),
+            ...self::proposalData($quote),
+        ])->setPaper('a4'));
+    }
+
+    /**
+     * Données de la proposition technique (pdf.partials.proposal_body) : le devis, ses sections imprimées
+     * réduites aux centrales et organes, les photos des articles et les options d'affichage.
+     *
+     * @return array{quote: Quote, sections: \Illuminate\Support\Collection, photos: array<int, string>, options: array}
+     */
+    public static function proposalData(Quote $quote): array
+    {
         $quote->load([
             'client', 'project',
             'sections' => fn ($q) => $q->where('is_visible', true)->orderBy('position')->orderBy('id'),
             'sections.lines.article.links',
         ]);
-        $company = Company::current();
 
         $sections = $quote->sections
             ->each(fn ($s) => $s->setRelation('lines', self::proposalLines($s->lines)))
@@ -82,13 +98,12 @@ final class QuotePdf
                 return [$article->id => $ok ? self::dataUri('public', $article->image_path) : null];
             })->filter()->all();
 
-        return self::paged(Pdf::loadView('pdf.proposal', [
-            ...self::common($company),
+        return [
             'quote' => $quote,
             'sections' => $sections,
             'photos' => $photos,
             'options' => $quote->proposalOptions(),
-        ])->setPaper('a4'));
+        ];
     }
 
     /**

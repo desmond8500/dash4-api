@@ -302,6 +302,19 @@ it('joint le PDF sans la feuille de suivi à l\'e-mail ; au téléchargement ell
     Mail::assertSent(QuoteMail::class, fn (QuoteMail $mail) => $pages($mail->files[0]['data']) === $pages($without));
 });
 
+it('télécharge le devis avec la proposition technique à la suite, dans le même PDF', function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = quoteWithLines();
+    \App\Models\QuoteSection::whereKey($quote['sections'][0]['id'])->update(['proposal' => 'Caméras dôme 4 MP en façade.']);
+    $pages = fn (string $pdf) => preg_match_all('#/Type\s*/Page[^s]#', $pdf);
+
+    $plain = $this->get("/api/v1/quotes/{$quote['id']}/pdf?tracking=0")->assertOk();
+    $both = $this->get("/api/v1/quotes/{$quote['id']}/pdf?tracking=0&proposal=1")->assertOk();
+
+    expect($pages($both->getContent()))->toBeGreaterThan($pages($plain->getContent()))
+        ->and($both->headers->get('content-disposition'))->toContain('proposition');
+});
+
 it('refuse un envoi sans destinataire ou avec une adresse invalide', function () {
     Mail::fake();
     Sanctum::actingAs(userWithRole('sales'));

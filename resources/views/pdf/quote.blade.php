@@ -122,6 +122,10 @@
     @endforeach
 @endif
 
+@if (! empty($proposal))
+<div style="page-break-before: always">@include('pdf.partials.proposal_body', $proposal)</div>
+@endif
+
 @if ($company->terms && ! $neutral)<div style="page-break-before: always"><strong>Conditions générales</strong><div class="pre" style="font-size:8.5px">{{ $company->terms }}</div></div>@endif
 @include('pdf.partials.tracking')
 </body>
