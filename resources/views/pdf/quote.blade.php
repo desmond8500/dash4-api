@@ -108,6 +108,26 @@
 </div>
 @endif
 
+@if ($quote->documents->isNotEmpty())
+{{-- Documents joints au devis (bon de commande, plans, fiches techniques…) listés sous le devis --}}
+<div class="avoid-break" style="margin-top:5mm">
+    <div class="label" style="color:{{ $theme['main'] }}">Documents joints</div>
+    <table class="lines" style="margin-top:2mm">
+        <thead><tr><th class="center" style="width:7%">N°</th><th>Document</th><th class="center" style="width:12%">Type</th><th class="center" style="width:16%">Ajouté le</th></tr></thead>
+        <tbody>
+        @foreach ($quote->documents as $document)
+            <tr>
+                <td class="center">{{ $loop->iteration }}</td>
+                <td>{{ $document->name }}</td>
+                <td class="center">{{ strtoupper(pathinfo($document->path, PATHINFO_EXTENSION) ?: '—') }}</td>
+                <td class="center">{{ $date($document->created_at) }}</td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+</div>
+@endif
+
 @if ($quote->payment_terms)<div class="avoid-break" style="margin-top:5mm"><strong>Modalités de paiement</strong><div class="md">@markdown($quote->payment_terms)</div></div>@endif
 
 <div class="avoid-break" style="margin-top:8mm">

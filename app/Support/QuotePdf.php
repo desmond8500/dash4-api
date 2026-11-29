@@ -35,6 +35,7 @@ final class QuotePdf
             'client.phones', 'client.emails', 'project', 'bankAccount',
             'sections' => fn ($q) => $q->where('is_visible', true), 'sections.lines',
             'deposits' => fn ($q) => $q->where('show_on_pdf', true),
+            'documents' => fn ($q) => $q->reorder()->orderBy('created_at')->orderBy('id'),
         ]);
         $company = Company::current();
         $neutral ??= (bool) $quote->is_neutral;

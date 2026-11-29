@@ -73,3 +73,22 @@ it('reprend tout le devis en noir et blanc sur la page de suivi : sections, lign
 it('n\'ajoute pas la page de suivi sans données de suivi', function () {
     expect(trim(view('pdf.partials.tracking', ['tracking' => null, 'currency' => 'XOF'])->render()))->toBe('');
 });
+
+it('liste les documents joints sous le devis', function () {
+    $quote = Quote::factory()->create();
+    $quote->documents()->create(['name' => 'Bon de commande CBAO', 'path' => 'documents/bc.pdf', 'mime_type' => 'application/pdf', 'size' => 1200]);
+    $quote->documents()->create(['name' => 'Plan RDC', 'path' => 'documents/plan.dwg', 'mime_type' => 'application/octet-stream', 'size' => 5000]);
+
+    $render = fn (Quote $q) => view('pdf.quote', [
+        'company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null,
+        'quote' => $q->load(['client.phones', 'client.emails', 'project', 'bankAccount', 'sections.lines', 'deposits',
+            'documents' => fn ($d) => $d->reorder()->orderBy('created_at')->orderBy('id')]),
+        'neutral' => false, 'signature' => null, 'stamp' => null, 'tracking' => null,
+    ])->render();
+
+    $html = $render($quote);
+    expect($html)->toContain('Documents joints')->toContain('Bon de commande CBAO')->toContain('Plan RDC')->toContain('DWG');
+    expect(strpos($html, 'Bon de commande CBAO'))->toBeLessThan(strpos($html, 'Plan RDC'));
+
+    expect($render(Quote::factory()->create()))->not->toContain('Documents joints');
+});
