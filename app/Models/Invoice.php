@@ -144,6 +144,20 @@ class Invoice extends Model
         return $this->hasMany(CreditNote::class)->orderBy('id');
     }
 
+    /**
+     * Montant hors taxes réellement facturé : le sous-total moins la part annulée par les avoirs
+     * (un avoir porte sur le total TTC ; on en reprend la même proportion du hors taxes).
+     */
+    public function netSubtotal(): int
+    {
+        $credited = (int) $this->credited_amount;
+        if ($credited <= 0 || $this->total <= 0) {
+            return (int) $this->subtotal;
+        }
+
+        return (int) round($this->subtotal * max(0, $this->total - $credited) / $this->total);
+    }
+
     public function reminders(): HasMany
     {
         return $this->hasMany(InvoiceReminder::class)->orderBy('sent_at');

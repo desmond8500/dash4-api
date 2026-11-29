@@ -89,6 +89,29 @@ it('facture le reliquat : tout le devis moins ce qui est déjà facturé', funct
     $this->getJson("/api/v1/quotes/{$quote->id}")->assertJsonPath('data.remaining_to_invoice', 0)->assertJsonCount(2, 'data.invoices');
 });
 
+it('déduit les avoirs du déjà facturé : après un avoir sur une facture à 100 %, acompte et solde redeviennent possibles', function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = acceptedQuote();
+    Sanctum::actingAs(userWithRole('accountant'));
+    $full = newInvoice($quote, ['scope' => 'all']);
+    $this->postJson("/api/v1/invoices/{$full['id']}/issue")->assertOk();
+    $this->postJson('/api/v1/invoices', ['quote_id' => $quote->id, 'scope' => 'remainder'])->assertStatus(422);
+
+    // Avoir sur la moitié du TTC : la moitié du hors taxes reste facturée
+    $this->postJson("/api/v1/invoices/{$full['id']}/credit-notes", ['amount' => 318600, 'reason' => 'Refacturation avec acompte'])->assertCreated();
+    $this->getJson("/api/v1/quotes/{$quote->id}")->assertJsonPath('data.remaining_to_invoice', 270000);
+
+    // Avoir sur le reste : plus rien de facturé, la facture d'acompte puis le solde se font
+    $this->postJson("/api/v1/invoices/{$full['id']}/credit-notes", ['reason' => 'Annulation'])->assertCreated();
+    $deposit = newInvoice($quote, ['scope' => 'all', 'percent' => 30]);
+    $this->postJson("/api/v1/invoices/{$deposit['id']}/issue")->assertOk();
+    $rest = newInvoice($quote, ['scope' => 'remainder']);
+
+    expect($rest['subtotal'])->toBe(540000 - 162000)
+        ->and(collect($rest['lines'])->pluck('designation')->filter(fn ($d) => str_starts_with($d, 'Déjà facturé'))->values()->all())
+        ->toHaveCount(1);
+});
+
 it('reprend la remise du devis en ligne négative', function () {
     Sanctum::actingAs(userWithRole('sales'));
     $quote = acceptedQuote();

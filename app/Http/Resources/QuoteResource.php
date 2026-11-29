@@ -127,7 +127,8 @@ class QuoteResource extends JsonResource
                     'paid_amount' => $i->paid_amount,
                     'quote_deposit_id' => $i->quote_deposit_id,
                 ])->values(),
-                'invoiced_net' => $invoiced = (int) $this->invoices->where('status.value', '!=', 'cancelled')->sum('subtotal'),
+                // Avoirs déduits : une facture annulée par avoir ne compte plus comme facturée
+                'invoiced_net' => $invoiced = (int) $this->invoices->where('status.value', '!=', 'cancelled')->sum(fn ($i) => $i->netSubtotal()),
                 'remaining_to_invoice' => max(0, $net - $invoiced),
             ]),
             'delivery_notes' => $this->whenLoaded('deliveryNotes', fn () => $this->deliveryNotes->map(fn ($n) => [

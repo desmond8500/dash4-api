@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * Factures issues d'un devis :
  *  - 100 % d'une partie (tout, matériel, matériel + accessoires, main-d'œuvre) : lignes du devis reprises ;
  *  - moins de 100 % : une ligne « Acompte de X % » ;
- *  - reliquat : tout le devis, moins ce qui a déjà été facturé (lignes « Déjà facturé »).
+ *  - reliquat : tout le devis, moins ce qui a déjà été facturé, avoirs déduits (lignes « Déjà facturé »).
  * La remise du devis devient une ligne négative ; la taxe et ses taux sont repris du devis.
  */
 final class InvoiceBuilder
@@ -186,11 +186,12 @@ final class InvoiceBuilder
             ->whereKeyNot($current->id)
             ->where('status', '!=', InvoiceStatus::Cancelled->value)
             ->orderBy('id')->get()
-            ->filter(fn (Invoice $i) => $i->subtotal !== 0)
+            ->filter(fn (Invoice $i) => $i->netSubtotal() !== 0)
             ->map(fn (Invoice $i) => [
-                'designation' => 'Déjà facturé : '.($i->number ?? 'brouillon').' — '.$i->title,
+                'designation' => 'Déjà facturé : '.($i->number ?? 'brouillon').' — '.$i->title
+                    .($i->credited_amount > 0 ? ' (avoirs déduits)' : ''),
                 'quantity' => 1,
-                'unit_price' => -$i->subtotal,
+                'unit_price' => -$i->netSubtotal(),
             ])->values()->all();
     }
 }
