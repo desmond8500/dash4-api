@@ -10,6 +10,7 @@ final class PdfTheme
 {
     public const COLORS = [
         'quote' => '#0a64e6',            // Devis : bleu
+        'grouped_quote' => '#1e3a8a',    // Devis groupé : bleu marine
         'quote_quantities' => '#0284c7', // Quantitatif : bleu ciel
         'proposal' => '#219c90',         // Proposition technique : vert d'eau
         'invoice' => '#16a34a',          // Facture : vert

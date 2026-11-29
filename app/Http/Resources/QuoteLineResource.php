@@ -17,6 +17,8 @@ class QuoteLineResource extends JsonResource
             'id' => $this->id,
             'quote_section_id' => $this->quote_section_id,
             'position' => $this->position,
+            // Ligne qui reprend un devis regroupé (non modifiable dans le devis groupé)
+            'source_quote_id' => $this->source_quote_id,
             'article_id' => $this->article_id,
             // Article du stock lié : fiche consultable, photo à gauche de la ligne
             'article' => $this->when($this->relationLoaded('article'), fn () => $this->article ? [

@@ -29,6 +29,7 @@ class Quote extends Model
 
     protected $attributes = [
         'status' => 'draft',
+        'kind' => 'standard',
         'tax_mode' => 'vat',
         'vat_rate' => 18,
         'brs_rate' => 5,
@@ -43,10 +44,25 @@ class Quote extends Model
         'cost_total' => 0,
     ];
 
+    protected static function booted(): void
+    {
+        // Devis supprimé : un devis groupé libère ses devis ; un devis regroupé quitte son devis groupé
+        static::deleted(function (Quote $quote) {
+            if ($quote->isGrouped()) {
+                Quote::query()->where('group_quote_id', $quote->id)->update(['group_quote_id' => null]);
+            }
+            if ($quote->group_quote_id && $group = $quote->groupQuote) {
+                $quote->forceFill(['group_quote_id' => null])->saveQuietly();
+                \App\Support\GroupedQuotes::syncIfEditable($group);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
             'status' => QuoteStatus::class,
+            'kind' => \App\Enums\QuoteKind::class,
             'tax_mode' => TaxMode::class,
             'issued_at' => 'date',
             'valid_until' => 'date',
@@ -96,6 +112,23 @@ class Quote extends Model
     public function lines(): HasManyThrough
     {
         return $this->hasManyThrough(QuoteLine::class, QuoteSection::class);
+    }
+
+    /** Devis groupé qui contient ce devis. */
+    public function groupQuote(): BelongsTo
+    {
+        return $this->belongsTo(Quote::class, 'group_quote_id');
+    }
+
+    /** Devis regroupés dans ce devis groupé. */
+    public function groupedQuotes(): HasMany
+    {
+        return $this->hasMany(Quote::class, 'group_quote_id')->orderBy('issued_at')->orderBy('id');
+    }
+
+    public function isGrouped(): bool
+    {
+        return $this->kind === \App\Enums\QuoteKind::Grouped;
     }
 
     public function deposits(): HasMany
@@ -192,6 +225,11 @@ class Quote extends Model
             'cost_total' => round($lines->sum(fn ($l) => (float) $l->unit_cost * (float) $l->quantity), 2),
         ])->saveQuietly();
         $this->touch();
+
+        // Un devis regroupé met à jour sa ligne dans le devis groupé
+        if ($this->group_quote_id) {
+            \App\Support\GroupedQuotes::syncIfEditable($this->groupQuote);
+        }
     }
 
     public function getActivitylogOptions(): LogOptions

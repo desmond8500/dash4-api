@@ -9,6 +9,7 @@ use App\Http\Resources\QuoteResource;
 use App\Models\Document;
 use App\Models\Quote;
 use App\Support\DocumentNumber;
+use App\Support\GroupedQuotes;
 use App\Support\QuoteEditing;
 use App\Support\QuotePdf;
 use App\Support\QuoteQuantities;
@@ -27,7 +28,8 @@ class QuoteController extends Controller
 
     /**
      * GET /api/v1/quotes — filtres : search (numéro, objet, client), status (liste), client_id,
-     * project_id, year ; synchro : updated_since. Tri : favoris, puis les plus récents.
+     * project_id, year, kind (standard / grouped), groupable_for (id d'un devis groupé : devis de son
+     * client qu'on peut y ajouter) ; synchro : updated_since. Tri : favoris, puis les plus récents.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -46,6 +48,11 @@ class QuoteController extends Controller
             ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->integer('client_id')))
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->integer('project_id')))
             ->when($request->filled('year'), fn ($q) => $q->whereYear('issued_at', $request->integer('year')))
+            ->when($request->filled('kind'), fn ($q) => $q->where('kind', (string) $request->string('kind')))
+            ->when($request->filled('groupable_for'), function ($q) use ($request) {
+                $group = Quote::findOrFail($request->integer('groupable_for'));
+                $q->whereIn('id', GroupedQuotes::candidates($group->client_id, $group->id)->whereNull('group_quote_id')->select('id'));
+            })
             ->orderByDesc('is_favorite')
             ->latest('issued_at')
             ->orderByDesc('id');
@@ -86,6 +93,10 @@ class QuoteController extends Controller
         if (array_diff(array_keys($data), ['is_favorite', 'notes', 'proposal_options', 'is_neutral']) !== []) {
             QuoteEditing::ensureEditable($quote);
         }
+        if (isset($data['client_id']) && (int) $data['client_id'] !== $quote->client_id) {
+            abort_if($quote->group_quote_id, 422, "Ce devis est dans le devis groupé {$quote->groupQuote?->number} : retirez-le avant de changer de client.");
+            abort_if($quote->isGrouped() && $quote->groupedQuotes()->exists(), 422, 'Retirez les devis regroupés avant de changer le client du devis groupé.');
+        }
         if (isset($data['proposal_options'])) {
             $data['proposal_options'] = array_replace($quote->proposalOptions(), $data['proposal_options']);
         }
@@ -125,6 +136,28 @@ class QuoteController extends Controller
         return new QuoteResource($quote->refresh()->load(QuoteEditing::FULL));
     }
 
+    /** POST /api/v1/quotes/{id}/grouped-quotes — `quote_ids` : devis du même client à ajouter au devis groupé. */
+    public function attachGrouped(Request $request, Quote $quote): QuoteResource
+    {
+        $this->authorize('update', $quote);
+        $ids = $request->validate(['quote_ids' => ['required', 'array', 'min:1'], 'quote_ids.*' => ['integer']], [], ['quote_ids' => 'devis'])['quote_ids'];
+        foreach (Quote::whereIn('id', $ids)->get() as $child) {
+            $this->authorize('view', $child);
+        }
+        GroupedQuotes::attach($quote, array_map('intval', $ids));
+
+        return new QuoteResource($quote->refresh()->load(QuoteEditing::FULL));
+    }
+
+    /** DELETE /api/v1/quotes/{id}/grouped-quotes/{child} — retire un devis du devis groupé. */
+    public function detachGrouped(Quote $quote, Quote $child): QuoteResource
+    {
+        $this->authorize('update', $quote);
+        GroupedQuotes::detach($quote, $child);
+
+        return new QuoteResource($quote->refresh()->load(QuoteEditing::FULL));
+    }
+
     /** POST /api/v1/quotes/{id}/duplicate — nouveau brouillon, nouveau numéro, mêmes sections et lignes. */
     public function duplicate(Request $request, Quote $quote): JsonResponse
     {
@@ -134,7 +167,7 @@ class QuoteController extends Controller
         $copy = DB::transaction(function () use ($quote, $request) {
             $copy = $quote->replicate([
                 'number', 'client_uuid', 'status', 'sent_at', 'decided_at', 'decided_by', 'signed_at',
-                'signed_document_id', 'legacy_id', 'is_favorite', 'created_by',
+                'signed_document_id', 'legacy_id', 'is_favorite', 'created_by', 'group_quote_id',
             ]);
             $copy->forceFill([
                 'number' => DocumentNumber::next('quote'),
@@ -142,11 +175,12 @@ class QuoteController extends Controller
                 'issued_at' => now()->toDateString(),
                 'valid_until' => now()->addDays(30)->toDateString(),
                 'created_by' => $request->user()->id,
+                'kind' => \App\Enums\QuoteKind::Standard,
             ])->save();
 
             foreach ($quote->sections()->with('lines')->get() as $section) {
                 $newSection = $copy->sections()->create($section->only(['title', 'position', 'is_visible', 'proposal']));
-                foreach ($section->lines as $line) {
+                foreach ($section->lines->whereNull('source_quote_id') as $line) {
                     $newSection->lines()->make($line->only([
                         'position', 'article_id', 'designation', 'reference', 'comment', 'category', 'unit', 'quantity', 'unit_cost', 'coefficient',
                     ]))->forceFill(['show_in_quantities' => $line->show_in_quantities])->save();

@@ -273,6 +273,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::apiResource('quotes', QuoteController::class);
         Route::post('quotes/{quote}/status', [QuoteController::class, 'status']);
         Route::post('quotes/{quote}/duplicate', [QuoteController::class, 'duplicate']);
+        Route::post('quotes/{quote}/grouped-quotes', [QuoteController::class, 'attachGrouped']);
+        Route::delete('quotes/{quote}/grouped-quotes/{child}', [QuoteController::class, 'detachGrouped']);
         Route::post('quotes/{quote}/site-equipment', [QuoteSiteController::class, 'store']);
         Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
         Route::get('quotes/{quote}/quantities', [QuoteController::class, 'quantities'])->name('quotes.quantities');

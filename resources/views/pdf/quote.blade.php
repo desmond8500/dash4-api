@@ -1,4 +1,4 @@
-@php $theme = \App\Support\PdfTheme::for('quote'); @endphp
+@php $theme = \App\Support\PdfTheme::for($quote->isGrouped() ? 'grouped_quote' : 'quote'); @endphp
 @php
     /** Montant en F CFA : « 1 250 000 » (sans décimales). */
     $money = fn ($v) => number_format((float) $v, 0, ',', ' ');
@@ -26,7 +26,7 @@
         @if ($quote->project)<div style="margin-top:1mm"><span class="label">Projet :</span> {{ $quote->project->name }}</div>@endif
     </td>
     <td class="doc-title">
-        <div class="type">Devis</div>
+        <div class="type">{{ $quote->isGrouped() ? 'Devis groupé' : 'Devis' }}</div>
         <div class="number">#{{ $quote->number }}</div>
         <div class="date">Émis le : {{ $date($quote->issued_at) }}</div>
         @if ($quote->valid_until)<div class="date">Valable jusqu'au : {{ $date($quote->valid_until) }}</div>@endif
@@ -105,6 +105,59 @@
             <tr class="subtotal"><td colspan="3">Reste à payer</td><td class="num right">{{ $money($quote->total - $paid) }} {{ $symbol }}</td></tr>
         @endif
     </table>
+</div>
+@endif
+
+@if ($quote->isGrouped() && $quote->groupedQuotes->isNotEmpty())
+{{-- Devis groupé : récapitulatif des devis regroupés, puis le détail de chacun --}}
+<div style="margin-top:6mm">
+    <div class="label" style="color:{{ $theme['main'] }}">Devis regroupés ({{ $quote->groupedQuotes->count() }})</div>
+    <table class="lines" style="margin-top:2mm">
+        <thead><tr>
+            <th style="width:17%">N°</th><th class="center" style="width:13%">Date</th><th>Objet</th><th class="center" style="width:18%">Montant HT</th>
+        </tr></thead>
+        <tbody>
+        @foreach ($quote->groupedQuotes as $grouped)
+            <tr>
+                <td>{{ $grouped->number }}</td>
+                <td class="center">{{ $date($grouped->issued_at) }}</td>
+                <td>{{ $grouped->title }}@if ($grouped->project)<div class="ref">Projet {{ $grouped->project->name }}</div>@endif</td>
+                <td class="num right">{{ $money($grouped->subtotal - $grouped->discount_amount) }} {{ $symbol }}</td>
+            </tr>
+        @endforeach
+        <tr class="subtotal"><td colspan="3">Total HT des devis regroupés</td><td class="num right">{{ $money($quote->groupedQuotes->sum(fn ($g) => $g->subtotal - $g->discount_amount)) }} {{ $symbol }}</td></tr>
+        </tbody>
+    </table>
+
+    @foreach ($quote->groupedQuotes as $grouped)
+    <div style="margin-top:4mm">
+        <div class="label">Détail du devis {{ $grouped->number }} — {{ $grouped->title }}</div>
+        <table class="lines" style="margin-top:1.5mm; font-size:9px">
+            <thead><tr>
+                <th>Désignation</th><th class="center" style="width:12%">Quantité</th><th class="center" style="width:15%">Prix</th><th class="center" style="width:16%">Total</th>
+            </tr></thead>
+            @foreach ($grouped->sections as $section)
+                <tbody>
+                <tr class="section"><td colspan="4">{{ $section->title }}</td></tr>
+                @foreach ($section->lines as $line)
+                    <tr>
+                        <td><div class="pre designation">{{ $line->designation }}</div>@if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif</td>
+                        <td class="center">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif</td>
+                        <td class="num">{{ $money($line->unit_price) }}</td>
+                        <td class="num">{{ $money($line->line_total) }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            @endforeach
+            <tbody>
+            @if ($grouped->discount_amount > 0)
+                <tr class="subtotal"><td colspan="3">Remise</td><td class="num right">− {{ $money($grouped->discount_amount) }} {{ $symbol }}</td></tr>
+            @endif
+            <tr class="subtotal"><td colspan="3">Total HT du devis {{ $grouped->number }}</td><td class="num right">{{ $money($grouped->subtotal - $grouped->discount_amount) }} {{ $symbol }}</td></tr>
+            </tbody>
+        </table>
+    </div>
+    @endforeach
 </div>
 @endif
 

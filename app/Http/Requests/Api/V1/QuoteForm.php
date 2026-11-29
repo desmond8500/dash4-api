@@ -20,6 +20,8 @@ class QuoteForm extends FormRequest
 
         return [
             'client_uuid' => $creating ? ['nullable', 'uuid'] : ['prohibited'],
+            // Devis groupé : regroupe de petits devis du client pour les facturer en une fois (fixé à la création)
+            'kind' => $creating ? ['sometimes', new Enum(\App\Enums\QuoteKind::class)] : ['prohibited'],
             'client_id' => [$required, 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at'), $this->keepsProject()],
             'client_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'project_id' => ['sometimes', 'nullable', 'integer', Rule::exists('projects', 'id')->whereNull('deleted_at'), $this->projectOfClient()],
@@ -77,7 +79,7 @@ class QuoteForm extends FormRequest
     public function attributes(): array
     {
         return [
-            'client_id' => 'client', 'project_id' => 'projet', 'title' => 'objet', 'introduction' => 'introduction',
+            'kind' => 'type de devis', 'client_id' => 'client', 'project_id' => 'projet', 'title' => 'objet', 'introduction' => 'introduction',
             'payment_terms' => 'modalités de paiement', 'issued_at' => 'date du devis', 'valid_until' => 'date de validité',
             'tax_mode' => 'taxe', 'discount_rate' => 'remise', 'bank_account_id' => 'compte bancaire',
         ];

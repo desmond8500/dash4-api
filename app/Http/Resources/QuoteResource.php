@@ -24,6 +24,21 @@ class QuoteResource extends JsonResource
             'number' => $this->number,
             'title' => $this->title,
             'status' => ['value' => $this->status->value, 'label' => $this->status->label()],
+            // Devis groupé : regroupe de petits devis du client pour les facturer en une fois
+            'kind' => ['value' => $this->kind->value, 'label' => $this->kind->label()],
+            'group_quote_id' => $this->group_quote_id,
+            'group_quote' => $this->whenLoaded('groupQuote', fn () => $this->groupQuote
+                ? ['id' => $this->groupQuote->id, 'number' => $this->groupQuote->number, 'title' => $this->groupQuote->title, 'status' => $this->groupQuote->status->value]
+                : null),
+            'grouped_quotes' => $this->when($this->isGrouped() && $this->relationLoaded('groupedQuotes'), fn () => $this->groupedQuotes->map(fn ($q) => [
+                'id' => $q->id,
+                'number' => $q->number,
+                'title' => $q->title,
+                'issued_at' => $q->issued_at?->toDateString(),
+                'status' => ['value' => $q->status->value, 'label' => $q->status->label()],
+                'project' => $q->project ? ['id' => $q->project->id, 'name' => $q->project->name] : null,
+                ...($prices ? ['net_amount' => $q->subtotal - $q->discount_amount, 'total' => $q->total] : []),
+            ])->values()),
             'client_id' => $this->client_id,
             // Nom propre au devis (null : celui de la fiche client)
             'client_name' => $this->client_name,

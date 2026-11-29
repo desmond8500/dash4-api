@@ -396,6 +396,7 @@ class InvoiceController extends Controller
 
     private function ensureInvoiceable(Quote $quote): void
     {
+        \App\Support\GroupedQuotes::ensureNotInGroup($quote);
         abort_unless(
             $quote->status === QuoteStatus::Accepted,
             422,

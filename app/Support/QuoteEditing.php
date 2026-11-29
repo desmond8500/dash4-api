@@ -14,6 +14,7 @@ final class QuoteEditing
     /** Relations chargées pour renvoyer un devis complet. */
     public const FULL = [
         'client:id,name', 'project:id,name,manager_id', 'bankAccount', 'creator:id,firstname,lastname', 'sections.lines.article:id,designation,reference,image_path,quantity,unit,deleted_at',
+        'groupQuote:id,number,title,status', 'groupedQuotes.project:id,name',
         'deposits', 'expenses.document', 'expenses.creator:id,firstname,lastname', 'deliveryNotes.lines', 'emails.sender:id,firstname,lastname', 'invoices',
     ];
 
@@ -26,6 +27,8 @@ final class QuoteEditing
     public static function createDraft(array $data, User $by): Quote
     {
         return DB::transaction(function () use ($data, $by) {
+            $kind = \App\Enums\QuoteKind::tryFrom((string) ($data['kind'] ?? '')) ?? \App\Enums\QuoteKind::Standard;
+            unset($data['kind']);
             $quote = new Quote([
                 'issued_at' => now()->toDateString(),
                 'valid_until' => now()->addDays(30)->toDateString(),
@@ -37,8 +40,12 @@ final class QuoteEditing
             $quote->brs_rate = (float) Settings::get('brs_rate');
             $quote->number = DocumentNumber::next('quote', $quote->issued_at);
             $quote->created_by = $by->id;
+            $quote->kind = $kind;
             $quote->save();
-            $quote->sections()->create(['title' => 'Fournitures et installation', 'position' => 0]);
+            $quote->sections()->create([
+                'title' => $kind === \App\Enums\QuoteKind::Grouped ? GroupedQuotes::SECTION_TITLE : 'Fournitures et installation',
+                'position' => 0,
+            ]);
 
             return $quote;
         });
