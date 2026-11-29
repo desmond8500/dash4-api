@@ -16,76 +16,49 @@
 <body>
 @include('pdf.partials.header_footer', ['bank' => $neutral ? null : $quote->bankAccount, 'neutral' => $neutral])
 
-<table class="doc-parties"><tr>
-    <td style="width:58%">
-        <div><span class="label">Client :</span> {{ $quote->clientDisplayName() }}</div>
-        @if ($quote->client?->address)<div class="muted pre" style="font-size:9.5px">{{ $quote->client->address }}</div>@endif
-        @if ($quote->client?->phones->first() || $quote->client?->emails->first())
-            <div class="muted" style="font-size:9.5px">{{ $quote->client?->phones->first()?->number }}@if ($quote->client?->phones->first() && $quote->client?->emails->first()) · @endif{{ $quote->client?->emails->first()?->address }}</div>
-        @endif
-        @if ($quote->project)<div style="margin-top:1mm"><span class="label">Projet :</span> {{ $quote->project->name }}</div>@endif
-    </td>
-    <td class="doc-title">
-        <div class="type">{{ $quote->isGrouped() ? 'Devis groupé' : 'Devis' }}</div>
-        <div class="number">#{{ $quote->number }}</div>
-        <div class="date">Émis le : {{ $date($quote->issued_at) }}</div>
-        @if ($quote->valid_until)<div class="date">Valable jusqu'au : {{ $date($quote->valid_until) }}</div>@endif
-    </td>
-</tr></table>
+@include('pdf.partials.quote_head', ['q' => $quote, 'typeLabel' => $quote->isGrouped() ? 'Devis groupé' : 'Devis'])
 
-@if ($quote->title)
-<div style="margin-top:4mm"><div class="label">Description</div><div style="font-size:11px">{{ $quote->title }}</div></div>
+@if ($quote->isGrouped())
+    {{-- Devis groupé, première page : seulement la liste des devis regroupés (et les autres lignes du devis groupé) --}}
+    @php $otherLines = $quote->sections->flatMap->lines->whereNull('source_quote_id'); @endphp
+    <table class="lines">
+        <thead><tr>
+            <th class="center" style="width:6%">N°</th>
+            <th style="width:17%">Devis</th>
+            <th class="center" style="width:13%">Date</th>
+            <th>Objet</th>
+            <th class="center" style="width:18%">Montant HT</th>
+        </tr></thead>
+        <tbody>
+        @forelse ($quote->groupedQuotes as $grouped)
+            <tr>
+                <td class="center">{{ $loop->iteration }}</td>
+                <td class="designation">{{ $grouped->number }}</td>
+                <td class="center">{{ $date($grouped->issued_at) }}</td>
+                <td>{{ $grouped->title }}@if ($grouped->project)<div class="ref">Projet {{ $grouped->project->name }}</div>@endif</td>
+                <td class="num right">{{ $money($grouped->subtotal - $grouped->discount_amount) }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="center muted">Aucun devis regroupé.</td></tr>
+        @endforelse
+        @if ($otherLines->isNotEmpty())
+            <tr class="section"><td colspan="5">Autres prestations</td></tr>
+            @foreach ($otherLines as $line)
+                <tr>
+                    <td></td>
+                    <td colspan="3"><div class="pre designation">{{ $line->designation }}</div>@if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif
+                        <div class="ref">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif × {{ $money($line->unit_price) }}</div></td>
+                    <td class="num right">{{ $money($line->line_total) }}</td>
+                </tr>
+            @endforeach
+        @endif
+        </tbody>
+    </table>
+@else
+    @include('pdf.partials.quote_lines', ['q' => $quote])
 @endif
 
-@if ($quote->introduction)<div class="md" style="margin-top:5mm">@markdown($quote->introduction)</div>@endif
-
-<table class="lines">
-    <thead><tr>
-        <th>Désignation</th>
-        <th class="center" style="width:12%">Quantité</th>
-        <th class="center" style="width:15%">Prix</th>
-        <th class="center" style="width:16%">Total</th>
-    </tr></thead>
-    @foreach ($quote->sections as $section)
-        <tbody>
-        <tr class="section"><td colspan="4">{{ $section->title }}</td></tr>
-        @foreach ($section->lines as $line)
-            <tr @class(['zero' => $line->quantity == 0 || $line->unit_price == 0])>
-                <td>
-                    <div class="pre designation">{{ $line->designation }}</div>
-                    @if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif
-                </td>
-                <td class="center">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif</td>
-                <td class="num">{{ $money($line->unit_price) }}</td>
-                <td class="num">{{ $money($line->line_total) }}</td>
-            </tr>
-        @endforeach
-        <tr class="subtotal"><td colspan="3">Sous-total</td><td class="num right">{{ $money($section->lines->sum('line_total')) }} {{ $symbol }}</td></tr>
-        </tbody>
-    @endforeach
-</table>
-
-<table class="bottom avoid-break"><tr>
-    <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
-    <td>
-        <table class="totals">
-            <tr><td>TOTAL HT</td><td class="num">{{ $money($quote->subtotal) }} {{ $symbol }}</td></tr>
-            @if ($quote->discount_amount > 0)
-                <tr class="light"><td>Remise ({{ rtrim(rtrim(number_format($quote->discount_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">− {{ $money($quote->discount_amount) }} {{ $symbol }}</td></tr>
-                <tr class="light"><td>Net HT</td><td class="num">{{ $money($quote->subtotal - $quote->discount_amount) }} {{ $symbol }}</td></tr>
-            @endif
-            @if ($quote->tax_mode->value === 'vat')
-                <tr><td>TVA ({{ rtrim(rtrim(number_format($quote->vat_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">{{ $money($quote->tax_amount) }} {{ $symbol }}</td></tr>
-                <tr class="grand"><td>TOTAL TTC</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
-            @elseif ($quote->tax_mode->value === 'brs')
-                <tr><td>Retenue BRS ({{ rtrim(rtrim(number_format($quote->brs_rate, 2, ',', ''), '0'), ',') }} %)</td><td class="num">− {{ $money($quote->tax_amount) }} {{ $symbol }}</td></tr>
-                <tr class="grand"><td>NET À PAYER</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
-            @else
-                <tr class="grand"><td>TOTAL</td><td class="num">{{ $money($quote->total) }} {{ $symbol }}</td></tr>
-            @endif
-        </table>
-    </td>
-</tr></table>
+@include('pdf.partials.quote_totals', ['q' => $quote])
 
 @if ($quote->deposits->isNotEmpty())
 <div class="avoid-break" style="margin-top:5mm">
@@ -105,59 +78,6 @@
             <tr class="subtotal"><td colspan="3">Reste à payer</td><td class="num right">{{ $money($quote->total - $paid) }} {{ $symbol }}</td></tr>
         @endif
     </table>
-</div>
-@endif
-
-@if ($quote->isGrouped() && $quote->groupedQuotes->isNotEmpty())
-{{-- Devis groupé : récapitulatif des devis regroupés, puis le détail de chacun --}}
-<div style="margin-top:6mm">
-    <div class="label" style="color:{{ $theme['main'] }}">Devis regroupés ({{ $quote->groupedQuotes->count() }})</div>
-    <table class="lines" style="margin-top:2mm">
-        <thead><tr>
-            <th style="width:17%">N°</th><th class="center" style="width:13%">Date</th><th>Objet</th><th class="center" style="width:18%">Montant HT</th>
-        </tr></thead>
-        <tbody>
-        @foreach ($quote->groupedQuotes as $grouped)
-            <tr>
-                <td>{{ $grouped->number }}</td>
-                <td class="center">{{ $date($grouped->issued_at) }}</td>
-                <td>{{ $grouped->title }}@if ($grouped->project)<div class="ref">Projet {{ $grouped->project->name }}</div>@endif</td>
-                <td class="num right">{{ $money($grouped->subtotal - $grouped->discount_amount) }} {{ $symbol }}</td>
-            </tr>
-        @endforeach
-        <tr class="subtotal"><td colspan="3">Total HT des devis regroupés</td><td class="num right">{{ $money($quote->groupedQuotes->sum(fn ($g) => $g->subtotal - $g->discount_amount)) }} {{ $symbol }}</td></tr>
-        </tbody>
-    </table>
-
-    @foreach ($quote->groupedQuotes as $grouped)
-    <div style="margin-top:4mm">
-        <div class="label">Détail du devis {{ $grouped->number }} — {{ $grouped->title }}</div>
-        <table class="lines" style="margin-top:1.5mm; font-size:9px">
-            <thead><tr>
-                <th>Désignation</th><th class="center" style="width:12%">Quantité</th><th class="center" style="width:15%">Prix</th><th class="center" style="width:16%">Total</th>
-            </tr></thead>
-            @foreach ($grouped->sections as $section)
-                <tbody>
-                <tr class="section"><td colspan="4">{{ $section->title }}</td></tr>
-                @foreach ($section->lines as $line)
-                    <tr>
-                        <td><div class="pre designation">{{ $line->designation }}</div>@if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif</td>
-                        <td class="center">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif</td>
-                        <td class="num">{{ $money($line->unit_price) }}</td>
-                        <td class="num">{{ $money($line->line_total) }}</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            @endforeach
-            <tbody>
-            @if ($grouped->discount_amount > 0)
-                <tr class="subtotal"><td colspan="3">Remise</td><td class="num right">− {{ $money($grouped->discount_amount) }} {{ $symbol }}</td></tr>
-            @endif
-            <tr class="subtotal"><td colspan="3">Total HT du devis {{ $grouped->number }}</td><td class="num right">{{ $money($grouped->subtotal - $grouped->discount_amount) }} {{ $symbol }}</td></tr>
-            </tbody>
-        </table>
-    </div>
-    @endforeach
 </div>
 @endif
 
@@ -191,6 +111,16 @@
         </td>
     </tr></table>
 </div>
+
+@if ($quote->isGrouped())
+    @foreach ($quote->groupedQuotes as $grouped)
+    <div style="page-break-before: always">
+        @include('pdf.partials.quote_head', ['q' => $grouped, 'typeLabel' => 'Devis'])
+        @include('pdf.partials.quote_lines', ['q' => $grouped])
+        @include('pdf.partials.quote_totals', ['q' => $grouped])
+    </div>
+    @endforeach
+@endif
 
 @if ($company->terms && ! $neutral)<div style="page-break-before: always"><strong>Conditions générales</strong><div class="pre" style="font-size:8.5px">{{ $company->terms }}</div></div>@endif
 @include('pdf.partials.tracking')

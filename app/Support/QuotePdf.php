@@ -36,7 +36,7 @@ final class QuotePdf
             'sections' => fn ($q) => $q->where('is_visible', true), 'sections.lines',
             'deposits' => fn ($q) => $q->where('show_on_pdf', true),
             'documents' => fn ($q) => $q->reorder()->orderBy('created_at')->orderBy('id'),
-            'groupedQuotes.project:id,name',
+            'groupedQuotes.project:id,name', 'groupedQuotes.client.phones', 'groupedQuotes.client.emails',
             'groupedQuotes.sections' => fn ($q) => $q->where('is_visible', true), 'groupedQuotes.sections.lines',
         ]);
         $company = Company::current();

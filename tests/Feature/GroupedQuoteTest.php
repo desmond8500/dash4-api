@@ -2,6 +2,7 @@
 
 use App\Models\Client;
 use App\Models\Quote;
+use App\Support\QuotePdf;
 use Laravel\Sanctum\Sanctum;
 
 /** Petit devis sans taxe du client, une ligne : coût × coefficient. */
@@ -121,18 +122,27 @@ it('facture le devis groupé en une fois, jamais un devis regroupé seul', funct
     expect($invoice['total'])->toBe(35_400);
 });
 
-it('liste les devis regroupés et leur détail dans le PDF du devis groupé', function () {
+it('PDF du devis groupé : la liste des devis en première page, puis chaque devis sur ses pages, puis le suivi', function () {
     $a = smallQuote($this->client, 10_000, 'Remplacement batterie');
+    $b = smallQuote($this->client, 20_000, 'Remplacement moniteur');
     $group = groupedQuote($this->client);
-    $this->postJson("/api/v1/quotes/{$group['id']}/grouped-quotes", ['quote_ids' => [$a['id']]])->assertOk();
+    $this->postJson("/api/v1/quotes/{$group['id']}/grouped-quotes", ['quote_ids' => [$a['id'], $b['id']]])->assertOk();
 
     expect(substr($this->get("/api/v1/quotes/{$group['id']}/pdf")->assertOk()->getContent(), 0, 4))->toBe('%PDF');
 
     $quote = Quote::find($group['id'])->load(['client.phones', 'client.emails', 'project', 'bankAccount', 'sections.lines', 'deposits', 'documents',
-        'groupedQuotes.project', 'groupedQuotes.sections.lines']);
+        'groupedQuotes.project', 'groupedQuotes.client.phones', 'groupedQuotes.client.emails', 'groupedQuotes.sections.lines']);
     $html = view('pdf.quote', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'quote' => $quote,
-        'neutral' => false, 'signature' => null, 'stamp' => null, 'tracking' => null])->render();
+        'neutral' => false, 'signature' => null, 'stamp' => null, 'tracking' => QuotePdf::quoteTracking($quote)])->render();
 
-    expect($html)->toContain('Devis groupé')->toContain('Devis regroupés (1)')
-        ->toContain("Détail du devis {$a['number']} — Remplacement batterie")->toContain('10 000');
+    // Première page : la liste des devis, sans leurs lignes
+    $first = substr($html, 0, strpos($html, 'page-break-before'));
+    expect($first)->toContain('Devis groupé')->toContain($a['number'])->toContain($b['number'])
+        ->not->toContain('Sous-total');
+    // Puis un devis par page, comme un devis ordinaire, dans l'ordre ; le suivi à la fin
+    $posA = strpos($html, "#{$a['number']}");
+    $posB = strpos($html, "#{$b['number']}");
+    $posTracking = strpos($html, 'Déposé');
+    expect($posA)->toBeGreaterThan(strlen($first))->and($posB)->toBeGreaterThan($posA)->and($posTracking)->toBeGreaterThan($posB);
+    expect(substr_count($html, 'page-break-before: always'))->toBeGreaterThanOrEqual(3);
 });
