@@ -21,7 +21,6 @@ class QuoteLineController extends Controller
         $quote = $section->quote;
         $this->authorize('update', $quote);
         QuoteEditing::ensureEditable($quote);
-        \App\Support\GroupedQuotes::ensureNotSourceLine($line);
         $data = $request->validated();
         QuoteEditing::ensureCanEditPrices($request->user(), $data);
         unset($data['quote_section_id']);
