@@ -14,6 +14,9 @@ class Printer extends Model
 {
     use SoftDeletes;
 
+    /** Valeurs par défaut de la table, connues dès la création. */
+    protected $attributes = ['is_default' => false, 'is_active' => true];
+
     protected $fillable = ['name', 'location', 'model', 'network_address', 'print_email', 'scan_sender', 'scan_folder', 'is_default', 'is_active', 'notes'];
 
     protected function casts(): array

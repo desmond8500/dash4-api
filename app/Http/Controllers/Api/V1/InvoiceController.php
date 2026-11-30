@@ -84,7 +84,7 @@ class InvoiceController extends Controller
             'unpaid_count' => $open()->count(),
             'overdue_amount' => (int) $open()->whereDate('due_at', '<', now())->sum(DB::raw('total - paid_amount')),
             'overdue_count' => $open()->whereDate('due_at', '<', now())->count(),
-            'collected_this_month' => (int) InvoicePayment::query()->whereBetween('paid_at', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])->sum('amount'),
+            'collected_this_month' => (int) InvoicePayment::query()->whereBetween('paid_at', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount'),
             'drafts' => Invoice::query()->where('status', InvoiceStatus::Draft->value)->count(),
         ]]);
     }
