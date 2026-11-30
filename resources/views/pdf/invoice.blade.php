@@ -141,10 +141,10 @@
 
 @if ($invoice->payment_terms)<div class="avoid-break" style="margin-top:5mm"><strong>Modalités de paiement</strong><div class="md">@markdown($invoice->payment_terms)</div></div>@endif
 
-{{-- Facture d'un devis groupé : chaque devis regroupé sur ses pages, comme un devis ordinaire --}}
+{{-- Facture d'un devis groupé : chaque devis regroupé sur ses pages, sous le titre et le numéro de la facture --}}
 @foreach ($groupedQuotes ?? [] as $grouped)
 <div style="page-break-before: always">
-    @include('pdf.partials.quote_head', ['q' => $grouped, 'typeLabel' => 'Devis'])
+    @include('pdf.partials.quote_head', ['q' => $grouped, 'typeLabel' => $invoice->quote_deposit_id ? "Facture d'acompte" : 'Facture', 'invoice' => $invoice])
     @include('pdf.partials.quote_lines', ['q' => $grouped])
     @include('pdf.partials.quote_totals', ['q' => $grouped])
 </div>

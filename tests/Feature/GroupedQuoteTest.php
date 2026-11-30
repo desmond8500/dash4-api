@@ -169,11 +169,16 @@ it('PDF de la facture du devis groupé : la liste des devis en première page, p
     $first = substr($html, 0, strpos($html, 'page-break-before'));
     expect($first)->toContain('Facture')->toContain($a['number'])->toContain($b['number'])->toContain('Remplacement moniteur')
         ->not->toContain('Sous-total');
-    // Puis chaque devis sur ses pages, dans l'ordre ; le suivi à la fin
-    $posA = strpos($html, "#{$a['number']}");
-    $posB = strpos($html, "#{$b['number']}");
-    $posTracking = strpos($html, 'Déposé');
-    expect($posA)->toBeGreaterThan(strlen($first))->and($posB)->toBeGreaterThan($posA)->and($posTracking)->toBeGreaterThan($posB);
+    // Puis chaque devis sur ses pages, sous le titre « Facture » et le numéro de la facture, dans l'ordre ; le suivi à la fin
+    $rest = substr($html, strlen($first));
+    $posA = strpos($rest, "Devis :</span> {$a['number']}");
+    $posB = strpos($rest, "Devis :</span> {$b['number']}");
+    $posTracking = strpos($rest, 'Déposé');
+    expect($posA)->not->toBeFalse()->and($posB)->toBeGreaterThan($posA)->and($posTracking)->toBeGreaterThan($posB);
+    expect(substr_count($rest, '<div class="type">Facture</div>'))->toBe(2)
+        ->and($rest)->not->toContain('<div class="type">Devis</div>')
+        ->and($rest)->not->toContain("#{$a['number']}")
+        ->and(substr_count($rest, '#brouillon'))->toBe(2);
 
     // Facture d'un devis ordinaire : rien de plus
     $plain = \App\Models\Invoice::factory()->create();
