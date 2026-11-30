@@ -36,6 +36,7 @@ use App\Http\Controllers\Api\V1\JournalController;
 use App\Http\Controllers\Api\V1\LinkController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PrinterController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectLogoController;
 use App\Http\Controllers\Api\V1\ProviderController;
@@ -53,6 +54,7 @@ use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\StockLogoController;
 use App\Http\Controllers\Api\V1\StockMovementController;
 use App\Http\Controllers\Api\V1\StorageLocationController;
+use App\Http\Controllers\Api\V1\ScanController;
 use App\Http\Controllers\Api\V1\SheetController;
 use App\Http\Controllers\Api\V1\SiteController;
 use App\Http\Controllers\Api\V1\TaskController;
@@ -390,6 +392,24 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('client-request-link-candidates', [ClientRequestLinkController::class, 'candidates']);
         Route::post('client-requests/{clientRequest}/links', [ClientRequestLinkController::class, 'store']);
         Route::delete('client-request-links/{link}', [ClientRequestLinkController::class, 'destroy']);
+
+        // Imprimantes réseau : impression par e-mail, scans à classer (rattachés ensuite à une fiche)
+        Route::get('printers', [PrinterController::class, 'index']);
+        Route::post('printers', [PrinterController::class, 'store']);
+        Route::patch('printers/{printer}', [PrinterController::class, 'update']);
+        Route::delete('printers/{printer}', [PrinterController::class, 'destroy']);
+        Route::post('printers/{printer}/print', [PrinterController::class, 'print'])->middleware('throttle:30,1');
+        Route::post('printers/{printer}/test', [PrinterController::class, 'test'])->middleware('throttle:10,1');
+        Route::get('print-jobs', [PrinterController::class, 'jobs']);
+        Route::get('scans', [ScanController::class, 'index']);
+        Route::post('scans', [ScanController::class, 'store']);
+        Route::post('scans/fetch', [ScanController::class, 'fetch'])->middleware('throttle:10,1');
+        Route::get('scans/{scan}', [ScanController::class, 'show']);
+        Route::patch('scans/{scan}', [ScanController::class, 'update']);
+        Route::get('scans/{scan}/file', [ScanController::class, 'file']);
+        Route::post('scans/{scan}/attach', [ScanController::class, 'attach']);
+        Route::post('scans/{scan}/ignore', [ScanController::class, 'ignore']);
+        Route::delete('scans/{scan}', [ScanController::class, 'destroy']);
 
         // Tâches et planning
         Route::get('tasks/summary', [TaskController::class, 'summary'])->name('tasks.summary');

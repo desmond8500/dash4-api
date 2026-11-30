@@ -57,6 +57,8 @@ final class Permissions
         'vehicles' => ['view', 'view.own', 'create', 'update', 'delete'],
         // Outillage ; `.own` : outils qu'on a en prêt ; `lend` : prêter, enregistrer les retours, relancer
         'tools' => ['view', 'view.own', 'create', 'update', 'delete', 'lend'],
+        // Imprimantes réseau : `print` envoyer une impression, `scan` classer les scans reçus, `manage` régler les imprimantes
+        'printing' => ['print', 'scan', 'manage'],
         'company' => ['view', 'update'],
         'users' => ['view', 'manage'],
         'settings' => ['view', 'update'],
@@ -154,6 +156,7 @@ final class Permissions
                 'contracts.view',
                 'vehicles.view.own',
                 'tools.view', 'tools.lend',
+                'printing.print', 'printing.scan',
                 'prices.view',
             ],
 
@@ -173,6 +176,7 @@ final class Permissions
                 'contracts.view', 'contracts.create', 'contracts.update',
                 'vehicles.view.own',
                 'tools.view.own',
+                'printing.print', 'printing.scan',
                 'prices.view', 'costs.view',
             ],
 
@@ -191,6 +195,7 @@ final class Permissions
                 'contracts.view',
                 'vehicles.view',
                 'tools.view',
+                'printing.print', 'printing.scan',
                 'company.view', 'company.update',
                 'settings.view',
                 'prices.view', 'costs.view', 'bank.view', 'bank.manage', 'signature.manage', 'exports.run', 'audit.view',
@@ -208,6 +213,7 @@ final class Permissions
                 'tasks.view.own', 'tasks.update.own',
                 'vehicles.view.own',
                 'tools.view', 'tools.create', 'tools.update', 'tools.delete', 'tools.lend',
+                'printing.print', 'printing.scan',
                 'costs.view', 'exports.run',
             ],
 

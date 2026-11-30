@@ -143,3 +143,58 @@ Les messages relevés sont marqués « lus » sur le serveur de mail ; ils reste
 - **Relances de paiement** : `php artisan invoices:remind` chaque matin à 8 h 30. Paliers et envoi automatique au client dans **Entreprise et paramètres** (désactivé par défaut).
 - **Visites de maintenance** : créées chaque matin par `contracts:check` (7 h), un mois avant la date prévue.
 - Après une mise à jour qui ajoute une permission (ici `backups.manage`), relancer `php artisan db:seed --class=RolesAndPermissionsSeeder --force`.
+
+## 9. Imprimantes réseau : scans et impressions
+
+L'API tourne sur l'hébergement mutualisé et ne voit pas le réseau local du bureau. C'est donc l'imprimante qui
+**envoie** ses scans au serveur, et le serveur lui **envoie** les impressions par e-mail. Les imprimantes se
+déclarent dans le web : **Administration → Imprimantes** (permission `printing.manage`).
+
+### Scans : au choix, par e-mail ou par FTP (ou les deux)
+
+Relevés toutes les 5 minutes par `schedule:run` (`php artisan scans:fetch`), ou tout de suite avec le bouton
+« Relever maintenant » de la page **Scans**. Chaque fichier n'est importé qu'une fois.
+
+**Scan vers e-mail** (toutes les multifonctions savent le faire) : créer une adresse dédiée dans alwaysdata
+(par exemple `scans@yonkou.info`), la donner comme destinataire dans la page de réglage de l'imprimante
+(carnet d'adresses / « Numériser vers e-mail »), puis dans le `.env` :
+
+```
+SCANS_HOST=imap.alwaysdata.com
+SCANS_PORT=993
+SCANS_ENCRYPTION=ssl
+SCANS_USERNAME=scans@yonkou.info
+SCANS_PASSWORD=le mot de passe de cette adresse
+SCANS_ADDRESS=scans@yonkou.info
+```
+
+Dans la fiche de l'imprimante, renseigner **l'adresse d'expédition des scans** (celle que l'imprimante met en
+« De : ») : Dash4 reconnaît alors l'imprimante qui a scanné.
+
+**Scan vers FTP** : dans alwaysdata, *Accès distant → FTP*, créer un compte FTP pour l'imprimante avec pour
+racine un dossier hors du site, par exemple `/home/COMPTE/scans`. Le renseigner dans l'imprimante
+(« Numériser vers FTP » : serveur `ftp-COMPTE.alwaysdata.net`, identifiant et mot de passe du compte FTP), puis :
+
+```
+SCANS_DROP_PATH=/home/COMPTE/scans
+```
+
+Plusieurs imprimantes : chacune dépose dans son sous-dossier (`/home/COMPTE/scans/accueil`…) et on indique ce
+sous-dossier (`accueil`) dans sa fiche. Formats acceptés : PDF, JPEG, PNG, TIFF, WebP, HEIC, 20 Mo au plus.
+Les fichiers importés sont retirés du dossier.
+
+Puis `php artisan optimize:clear && php artisan optimize`, et un essai : `php artisan scans:fetch`.
+Les scans arrivent dans la page **Scans** du web, où on les rattache à un projet, un journal d'intervention,
+un devis… (ils deviennent des documents de la fiche) ; on peut aussi les prendre depuis l'onglet Documents d'une fiche.
+
+### Impression
+
+- **Depuis le poste** (toujours possible) : le bouton « Imprimer » ouvre la fenêtre d'impression du navigateur,
+  qui propose les imprimantes installées sur l'ordinateur, réseau comprises. Rien à régler sur le serveur.
+- **Par e-mail** (impression à distance, sans pilote) : activer le service d'impression par e-mail du fabricant
+  (HP ePrint, Epson Connect, Brother, Canon…) et reporter l'adresse de l'imprimante (ex. `xxxx@hpeprint.com`)
+  dans sa fiche. Il faut les réglages `MAIL_…` (§ 6), et autoriser l'adresse d'expédition `MAIL_FROM_ADDRESS`
+  dans le service du fabricant s'il filtre les expéditeurs. Le bouton « Page d'essai » de la fiche vérifie l'envoi.
+
+Après la mise à jour, relancer `php artisan migrate --force` et
+`php artisan db:seed --class=RolesAndPermissionsSeeder --force` (permissions `printing.print`, `printing.scan`, `printing.manage`).

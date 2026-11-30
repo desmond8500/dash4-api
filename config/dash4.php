@@ -75,6 +75,24 @@ return [
 
 
     /*
+    | Scans de l'imprimante réseau, relevés toutes les 5 minutes (php artisan scans:fetch). Deux façons,
+    | au choix ou ensemble (docs/DEPLOIEMENT.md § 9) :
+    | - « Scan vers e-mail » : adresse dédiée relevée en IMAP (SCANS_HOST… comme INBOX_…) ;
+    | - « Scan vers FTP » : dossier du serveur où l'imprimante dépose ses fichiers (SCANS_DROP_PATH,
+    |   par exemple la racine d'un compte FTP alwaysdata créé pour l'imprimante).
+    */
+    'scans' => [
+        'host' => env('SCANS_HOST'),
+        'port' => (int) env('SCANS_PORT', 993),
+        'encryption' => env('SCANS_ENCRYPTION', 'ssl'),
+        'username' => env('SCANS_USERNAME'),
+        'password' => env('SCANS_PASSWORD'),
+        'folder' => env('SCANS_MAIL_FOLDER', 'INBOX'),
+        'address' => env('SCANS_ADDRESS'),
+        'drop_path' => env('SCANS_DROP_PATH'),
+    ],
+
+    /*
     | Outils pratiques (calculs, conversions) : le calcul se fait dans le web et le mobile (paquet
     | @dash4/shared) ; l'API garde seulement leurs liens avec les marques, fournisseurs et articles.
     | Un nouvel outil s'ajoute ici et dans PRACTICAL_TOOLS de @dash4/shared, avec le même code.
