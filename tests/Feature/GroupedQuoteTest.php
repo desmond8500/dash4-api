@@ -146,3 +146,36 @@ it('PDF du devis groupé : la liste des devis en première page, puis chaque dev
     expect($posA)->toBeGreaterThan(strlen($first))->and($posB)->toBeGreaterThan($posA)->and($posTracking)->toBeGreaterThan($posB);
     expect(substr_count($html, 'page-break-before: always'))->toBeGreaterThanOrEqual(3);
 });
+
+it('PDF de la facture du devis groupé : la liste des devis en première page, puis chaque devis, puis le suivi', function () {
+    $a = smallQuote($this->client, 10_000, 'Remplacement batterie');
+    $b = smallQuote($this->client, 20_000, 'Remplacement moniteur');
+    $group = groupedQuote($this->client);
+    $this->postJson("/api/v1/quotes/{$group['id']}/grouped-quotes", ['quote_ids' => [$a['id'], $b['id']]])->assertOk();
+    $this->postJson("/api/v1/quotes/{$group['id']}/status", ['status' => 'accepted'])->assertOk();
+    $created = $this->postJson('/api/v1/invoices', ['quote_id' => $group['id']])->assertCreated()->json('data');
+
+    expect(substr($this->get("/api/v1/invoices/{$created['id']}/pdf")->assertOk()->getContent(), 0, 4))->toBe('%PDF');
+
+    $invoice = \App\Models\Invoice::find($created['id'])->load(['client.phones', 'client.emails', 'project', 'quote', 'bankAccount', 'lines', 'payments', 'creditNotes']);
+    $grouped = QuotePdf::invoiceGrouped($invoice);
+    expect(collect($grouped['groupedRows'])->map(fn ($r) => $r['quote']->number)->all())->toBe([$a['number'], $b['number']])
+        ->and($grouped['otherLines'])->toHaveCount(0);
+
+    $html = view('pdf.invoice', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'invoice' => $invoice,
+        'signature' => null, 'stamp' => null, 'tracking' => QuotePdf::invoiceTracking($invoice), ...$grouped])->render();
+
+    // Première page : la facture avec la liste des devis, sans leurs lignes
+    $first = substr($html, 0, strpos($html, 'page-break-before'));
+    expect($first)->toContain('Facture')->toContain($a['number'])->toContain($b['number'])->toContain('Remplacement moniteur')
+        ->not->toContain('Sous-total');
+    // Puis chaque devis sur ses pages, dans l'ordre ; le suivi à la fin
+    $posA = strpos($html, "#{$a['number']}");
+    $posB = strpos($html, "#{$b['number']}");
+    $posTracking = strpos($html, 'Déposé');
+    expect($posA)->toBeGreaterThan(strlen($first))->and($posB)->toBeGreaterThan($posA)->and($posTracking)->toBeGreaterThan($posB);
+
+    // Facture d'un devis ordinaire : rien de plus
+    $plain = \App\Models\Invoice::factory()->create();
+    expect(QuotePdf::invoiceGrouped($plain->load('quote', 'lines'))['groupedQuotes'])->toHaveCount(0);
+});

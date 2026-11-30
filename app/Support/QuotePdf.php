@@ -163,11 +163,45 @@ final class QuotePdf
 
         return self::paged(Pdf::loadView('pdf.invoice', [
             ...self::common($company),
+            ...self::invoiceGrouped($invoice),
             'invoice' => $invoice,
             'tracking' => $tracking && $invoice->status->value !== 'cancelled' ? self::invoiceTracking($invoice) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
         ])->setPaper('a4'));
+    }
+
+    /**
+     * Facture d'un devis groupé, présentée comme le devis groupé : en première page la liste des devis
+     * (chaque ligne « Devis N° — objet » de la facture retrouve son devis), puis chaque devis regroupé sur
+     * ses pages, comme un devis ordinaire. Facture d'un autre devis : rien de plus.
+     *
+     * @return array{groupedQuotes: \Illuminate\Support\Collection<int, Quote>, groupedRows: list<array{quote: Quote, line: \App\Models\InvoiceLine}>, otherLines: \Illuminate\Support\Collection<int, \App\Models\InvoiceLine>}
+     */
+    public static function invoiceGrouped(Invoice $invoice): array
+    {
+        $quote = $invoice->quote;
+        if (! $quote || ! $quote->isGrouped()) {
+            return ['groupedQuotes' => collect(), 'groupedRows' => [], 'otherLines' => $invoice->lines];
+        }
+        $quote->load([
+            'groupedQuotes.project:id,name', 'groupedQuotes.client.phones', 'groupedQuotes.client.emails',
+            'groupedQuotes.sections' => fn ($q) => $q->where('is_visible', true), 'groupedQuotes.sections.lines',
+        ]);
+        $grouped = $quote->groupedQuotes;
+
+        $rows = [];
+        $others = collect();
+        foreach ($invoice->lines as $line) {
+            $match = $grouped->first(fn (Quote $q) => str_starts_with((string) $line->designation, "Devis {$q->number} — ") || $line->designation === "Devis {$q->number}");
+            if ($match) {
+                $rows[] = ['quote' => $match, 'line' => $line];
+            } else {
+                $others->push($line);
+            }
+        }
+
+        return ['groupedQuotes' => $grouped, 'groupedRows' => $rows, 'otherLines' => $others];
     }
 
     public static function creditNote(\App\Models\CreditNote $note): DomPdf

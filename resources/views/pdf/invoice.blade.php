@@ -46,6 +46,40 @@
 
 @if ($invoice->introduction)<div class="md" style="margin-top:5mm">@markdown($invoice->introduction)</div>@endif
 
+@if (! empty($groupedRows))
+    {{-- Facture d'un devis groupé : la liste des devis, comme la première page du devis groupé --}}
+    <table class="lines">
+        <thead><tr>
+            <th class="center" style="width:6%">N°</th>
+            <th style="width:17%">Devis</th>
+            <th class="center" style="width:13%">Date</th>
+            <th>Objet</th>
+            <th class="center" style="width:18%">Montant HT</th>
+        </tr></thead>
+        <tbody>
+        @foreach ($groupedRows as $row)
+            <tr>
+                <td class="center">{{ $loop->iteration }}</td>
+                <td class="designation">{{ $row['quote']->number }}</td>
+                <td class="center">{{ $date($row['quote']->issued_at) }}</td>
+                <td>{{ $row['quote']->title }}@if ($row['quote']->project)<div class="ref">Projet {{ $row['quote']->project->name }}</div>@endif</td>
+                <td class="num right">{{ $money($row['line']->line_total) }}</td>
+            </tr>
+        @endforeach
+        @if ($otherLines->isNotEmpty())
+            <tr class="section"><td colspan="5">Autres prestations</td></tr>
+            @foreach ($otherLines as $line)
+                <tr>
+                    <td></td>
+                    <td colspan="3"><div class="pre designation">{{ $line->designation }}</div>@if ($line->reference)<div class="ref pre">{{ $line->reference }}</div>@endif
+                        <div class="ref">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif × {{ $money($line->unit_price) }}</div></td>
+                    <td class="num right">{{ $money($line->line_total) }}</td>
+                </tr>
+            @endforeach
+        @endif
+        </tbody>
+    </table>
+@else
 <table class="lines">
     <thead><tr>
         <th>Désignation</th>
@@ -64,6 +98,7 @@
     @endforeach
     </tbody>
 </table>
+@endif
 
 <table class="bottom avoid-break"><tr>
     <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
@@ -105,6 +140,15 @@
 @endif
 
 @if ($invoice->payment_terms)<div class="avoid-break" style="margin-top:5mm"><strong>Modalités de paiement</strong><div class="md">@markdown($invoice->payment_terms)</div></div>@endif
+
+{{-- Facture d'un devis groupé : chaque devis regroupé sur ses pages, comme un devis ordinaire --}}
+@foreach ($groupedQuotes ?? [] as $grouped)
+<div style="page-break-before: always">
+    @include('pdf.partials.quote_head', ['q' => $grouped, 'typeLabel' => 'Devis'])
+    @include('pdf.partials.quote_lines', ['q' => $grouped])
+    @include('pdf.partials.quote_totals', ['q' => $grouped])
+</div>
+@endforeach
 @include('pdf.partials.tracking')
 </body>
 </html>
