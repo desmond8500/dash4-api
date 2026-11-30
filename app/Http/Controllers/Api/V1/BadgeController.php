@@ -5,124 +5,152 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ClientLogoRequest;
 use App\Http\Resources\BadgeResource;
-use App\Http\Resources\BadgeTemplateResource;
 use App\Models\Badge;
+use App\Models\BadgeHolder;
 use App\Models\BadgeTemplate;
 use App\Models\Project;
+use App\Support\BadgePhoto;
 use App\Support\QuotePdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Badges (`badges.*`) : modèles (couleurs, logo, fond, champs imprimés), badges des personnes d'un projet
- * (photo, import d'une liste), impression en PDF : une carte par page ou planche A4 de 10.
+ * Badges (`badges.*`) : liste filtrée (modèle, personne, projet, client, état), numéro et validité, changements
+ * d'état en lot avec historique, remplacement d'un badge perdu, PDF (cartes CR80, planche A4, liste de remise).
+ * Les routes d'un projet (`projects/{id}/badges`) restent : elles créent la personne avec son badge.
  */
 class BadgeController extends Controller
 {
-    // --- Modèles -------------------------------------------------------------------------
+    private const RELATIONS = ['holder.client', 'template', 'project', 'client'];
 
-    public function templates(Request $request): AnonymousResourceCollection
+    /** GET /api/v1/badges — `template_id`, `holder_id`, `project_id`, `client_id`, `status` (ou `active`), `search`. */
+    public function list(Request $request): JsonResponse
     {
         $this->allow($request, 'badges.view');
+        $status = $request->input('status');
+        $page = $this->visible($request)->with(self::RELATIONS)
+            ->when($request->filled('template_id'), fn ($q) => $q->where('badge_template_id', $request->integer('template_id')))
+            ->when($request->filled('holder_id'), fn ($q) => $q->where('badge_holder_id', $request->integer('holder_id')))
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->integer('project_id')))
+            ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->integer('client_id')))
+            ->when($status === 'active', fn ($q) => $q->whereIn('status', Badge::ACTIVE))
+            ->when($status && $status !== 'active' && $status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $like = '%'.$request->string('search').'%';
+                $q->where(fn ($w) => $w->where('number', 'like', $like)->orWhereHas('holder', fn ($h) => $h->search((string) $request->string('search'))));
+            })
+            ->orderBy(BadgeHolder::query()->select('lastname')->whereColumn('badge_holders.id', 'badges.badge_holder_id'))
+            ->orderBy('id')
+            ->paginate(min(500, max(1, $request->integer('per_page', 100))));
 
-        return BadgeTemplateResource::collection(BadgeTemplate::query()->with('client:id,name')
-            ->when($request->filled('client_id'), fn ($q) => $q->where(fn ($w) => $w->where('client_id', $request->integer('client_id'))->orWhereNull('client_id')))
-            ->orderBy('name')->get());
+        return response()->json([
+            'data' => BadgeResource::collection($page->items())->resolve($request),
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total(),
+                'counts' => $request->filled('template_id') ? $this->visible($request)->where('badge_template_id', $request->integer('template_id'))
+                    ->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status') : null],
+        ]);
     }
 
-    public function storeTemplate(Request $request): JsonResponse
+    public function show(Request $request, Badge $badge): BadgeResource
     {
-        $this->allow($request, 'badges.create');
-        $template = BadgeTemplate::create($this->templateData($request, true));
+        $this->authorize('view', $badge);
 
-        return (new BadgeTemplateResource($template->load('client:id,name')))->response()->setStatusCode(201);
+        return new BadgeResource($badge->load([...self::RELATIONS, 'events.creator']));
     }
 
-    public function updateTemplate(Request $request, BadgeTemplate $template): BadgeTemplateResource
-    {
-        $this->allow($request, 'badges.update');
-        $template->update($this->templateData($request, false));
-
-        return new BadgeTemplateResource($template->load('client:id,name'));
-    }
-
-    public function destroyTemplate(Request $request, BadgeTemplate $template): JsonResponse
-    {
-        $this->allow($request, 'badges.delete');
-        $template->delete();
-
-        return response()->json(['message' => 'Modèle supprimé.']);
-    }
-
-    /** POST /api/v1/badge-templates/{id}/images/{kind} — kind : logo ou background ; fichier `logo`. */
-    public function storeTemplateImage(ClientLogoRequest $request, BadgeTemplate $template, string $kind): BadgeTemplateResource
-    {
-        $this->allow($request, 'badges.update');
-        $column = $this->imageColumn($kind);
-        $old = $template->{$column};
-        $template->forceFill([$column => $request->file('logo')->store('badges/templates', 'public')])->save();
-        if ($old) {
-            Storage::disk('public')->delete($old);
-        }
-
-        return new BadgeTemplateResource($template->load('client:id,name'));
-    }
-
-    public function destroyTemplateImage(Request $request, BadgeTemplate $template, string $kind): BadgeTemplateResource
-    {
-        $this->allow($request, 'badges.update');
-        $column = $this->imageColumn($kind);
-        if ($template->{$column}) {
-            Storage::disk('public')->delete($template->{$column});
-            $template->forceFill([$column => null])->save();
-        }
-
-        return new BadgeTemplateResource($template->load('client:id,name'));
-    }
-
-    // --- Badges --------------------------------------------------------------------------
-
-    public function index(Request $request, Project $project): AnonymousResourceCollection
-    {
-        $this->allow($request, 'badges.view');
-        $this->authorize('view', $project);
-
-        return BadgeResource::collection($project->badges()->get());
-    }
-
-    /** POST — un badge, ou `badges` : liste importée (jusqu'à 500 personnes). */
-    public function store(Request $request, Project $project): JsonResponse
-    {
-        $this->allow($request, 'badges.create');
-        $this->authorize('view', $project);
-        $rules = $this->badgeRules();
-        if ($request->has('badges')) {
-            $data = $request->validate(['badges' => ['required', 'array', 'min:1', 'max:500'], 'badge_template_id' => $rules['badge_template_id'],
-                ...collect($rules)->except('badge_template_id')->mapWithKeys(fn ($r, $k) => ["badges.*.{$k}" => $r])->all()]);
-            DB::transaction(function () use ($project, $data) {
-                foreach ($data['badges'] as $row) {
-                    $project->badges()->create($row + ['badge_template_id' => $data['badge_template_id'] ?? null]);
-                }
-            });
-
-            return BadgeResource::collection($project->badges()->get())->response()->setStatusCode(201);
-        }
-        $badge = $project->badges()->create($request->validate($rules));
-
-        return (new BadgeResource($badge))->response()->setStatusCode(201);
-    }
-
+    /**
+     * PATCH /api/v1/badges/{id} — numéro (unique dans le modèle), validité, projet, client, modèle ;
+     * les champs de la personne (prénom, nom, fonction…) modifient sa fiche, comme avant.
+     */
     public function update(Request $request, Badge $badge): BadgeResource
     {
         $this->authorize('update', $badge);
-        $badge->update($request->validate(collect($this->badgeRules())->map(fn ($r) => ['sometimes', ...$r])->all()));
+        $data = $request->validate([
+            'number' => ['sometimes', 'nullable', 'string', 'max:60',
+                Rule::unique('badges', 'number')->where('badge_template_id', $request->input('badge_template_id', $badge->badge_template_id))->whereNull('deleted_at')->ignore($badge->id)],
+            'valid_until' => ['sometimes', 'nullable', 'date'],
+            'project_id' => ['sometimes', 'nullable', 'integer', Rule::exists('projects', 'id')->whereNull('deleted_at')],
+            'client_id' => ['sometimes', 'nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at')],
+            'badge_template_id' => ['sometimes', 'nullable', 'integer', Rule::exists('badge_templates', 'id')->whereNull('deleted_at')],
+            ...$this->personRules(),
+        ], ['number.unique' => 'Ce numéro est déjà pris dans ce modèle.'], ['number' => 'numéro', 'valid_until' => 'date de validité']);
+        if (! empty($data['project_id'])) {
+            $this->authorize('view', Project::findOrFail($data['project_id']));
+        }
+        if (isset($data['badge_template_id']) && $data['badge_template_id'] !== $badge->badge_template_id && $badge->isActive()) {
+            $this->ensureNoOtherActive($badge->badge_holder_id, $data['badge_template_id'], $badge->id);
+        }
 
-        return new BadgeResource($badge);
+        DB::transaction(function () use ($badge, $data) {
+            $person = $this->personData($data);
+            if ($person && $badge->holder) {
+                $badge->holder->update($person);
+            }
+            $badge->update(array_intersect_key($data, array_flip(['number', 'valid_until', 'project_id', 'client_id', 'badge_template_id'])));
+        });
+
+        return new BadgeResource($badge->refresh()->load(self::RELATIONS));
+    }
+
+    /** POST /api/v1/badges/status — `ids` (500 au plus), `status`, `note` facultative : changement en lot, historisé. */
+    public function status(Request $request): AnonymousResourceCollection
+    {
+        $this->allow($request, 'badges.update');
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['integer', 'distinct'],
+            'status' => ['required', Rule::in(array_keys(Badge::STATUSES))],
+            'note' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ], [], ['ids' => 'badges', 'status' => 'état']);
+
+        $badges = Badge::query()->with(self::RELATIONS)->whereKey($data['ids'])->get();
+        abort_if($badges->count() !== count($data['ids']), 404, 'Badge introuvable.');
+        foreach ($badges as $badge) {
+            $this->authorize('update', $badge);
+            if (in_array($data['status'], Badge::ACTIVE, true) && ! $badge->isActive()) {
+                $this->ensureNoOtherActive($badge->badge_holder_id, $badge->badge_template_id, $badge->id);
+            }
+        }
+        DB::transaction(fn () => $badges->each->moveTo($data['status'], $request->user()->id, $data['note'] ?? null));
+
+        return BadgeResource::collection($badges);
+    }
+
+    /**
+     * POST /api/v1/badges/{id}/replace — badge perdu, expiré ou abîmé : l'ancien passe à « perdu » s'il était
+     * encore en circulation, un nouveau badge « à imprimer » est créé avec le numéro suivant du modèle.
+     */
+    public function replace(Request $request, Badge $badge): JsonResponse
+    {
+        $this->authorize('update', $badge);
+        $this->allow($request, 'badges.create');
+        $note = $request->validate(['note' => ['sometimes', 'nullable', 'string', 'max:500']])['note'] ?? null;
+
+        $new = DB::transaction(function () use ($badge, $request, $note) {
+            if ($badge->isActive()) {
+                $badge->moveTo('lost', $request->user()->id, $note ?? 'Remplacé');
+            }
+            $template = $badge->template;
+            $validUntil = $badge->valid_until?->isFuture() ? $badge->valid_until
+                : ($template?->default_validity_months ? now()->addMonths($template->default_validity_months) : $badge->valid_until);
+            $new = new Badge([
+                'badge_holder_id' => $badge->badge_holder_id, 'badge_template_id' => $badge->badge_template_id,
+                'project_id' => $badge->project_id, 'client_id' => $badge->client_id,
+                'number' => $template && ! $template->trashed() ? $template->takeNumber() : null, 'valid_until' => $validUntil,
+            ]);
+            $new->created_by = $request->user()->id;
+            $new->save();
+            $new->events()->create(['status' => 'to_print', 'note' => "Remplace le badge {$badge->number}", 'created_by' => $request->user()->id]);
+
+            return $new;
+        });
+
+        return (new BadgeResource($new->load(self::RELATIONS)))->response()->setStatusCode(201);
     }
 
     public function destroy(Badge $badge): JsonResponse
@@ -133,81 +161,163 @@ class BadgeController extends Controller
         return response()->json(['message' => 'Badge supprimé.']);
     }
 
-    /** POST /api/v1/badges/{id}/photo — `logo` : photo d'identité (JPEG, PNG, WebP, 2 Mo). */
+    /** POST /api/v1/badges/{id}/photo — `logo` : photo d'identité de la personne (recadrée en 3:4). */
     public function storePhoto(ClientLogoRequest $request, Badge $badge): BadgeResource
     {
         $this->authorize('update', $badge);
-        $old = $badge->photo_path;
-        $badge->forceFill(['photo_path' => $request->file('logo')->store('badges/photos', 'public')])->save();
-        if ($old) {
-            Storage::disk('public')->delete($old);
-        }
+        BadgePhoto::store($badge->holder, $request->file('logo'));
 
-        return new BadgeResource($badge);
+        return new BadgeResource($badge->refresh()->load(self::RELATIONS));
     }
 
     /**
-     * GET /api/v1/projects/{project}/badges/pdf — `ids` (sinon tous), `layout` : cards (une carte par page,
-     * pour imprimante à cartes) ou sheet (planche A4 de 10). Les badges imprimés sont datés.
+     * GET /api/v1/badges/pdf — `ids` (séparés par des virgules), `format` : card (une carte par page, recto puis
+     * verso), a4 (planches de 10, versos en miroir) ou handover (liste de remise à signer). Ne change pas l'état :
+     * l'appli demande ensuite s'il faut passer les badges à « imprimé ».
      */
-    public function pdf(Request $request, Project $project): Response
+    public function pdf(Request $request): Response
+    {
+        $this->allow($request, 'badges.view');
+        $ids = array_values(array_filter(array_map('intval', explode(',', (string) $request->input('ids', '')))));
+        abort_if(! $ids, 422, 'Choisissez les badges à imprimer.');
+        abort_if(count($ids) > 500, 422, 'Pas plus de 500 badges à la fois.');
+        $badges = $this->visible($request)->with(self::RELATIONS)->whereKey($ids)->get()
+            ->sortBy(fn (Badge $b) => array_search($b->id, $ids, true))->values();
+        abort_if($badges->isEmpty(), 404, 'Badges introuvables.');
+        $format = in_array($request->input('format'), ['card', 'a4', 'handover'], true) ? $request->input('format') : 'card';
+        $pdf = QuotePdf::badges($badges, $format);
+        $name = ['card' => 'Badges', 'a4' => 'Badges (planches A4)', 'handover' => 'Liste de remise des badges'][$format].'.pdf';
+
+        return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
+    }
+
+    // --- Badges d'un projet (onglet Badges de la fiche projet) ---------------------------
+
+    public function index(Request $request, Project $project): AnonymousResourceCollection
+    {
+        $this->allow($request, 'badges.view');
+        $this->authorize('view', $project);
+
+        return BadgeResource::collection($project->badges()->with(self::RELATIONS)->get()
+            ->sortBy(fn ($b) => mb_strtolower(($b->holder?->lastname ?? '').' '.($b->holder?->firstname ?? '')))->values());
+    }
+
+    /** POST — une personne et son badge, ou `badges` : liste importée (500 au plus). Personne retrouvée par matricule. */
+    public function store(Request $request, Project $project): JsonResponse
+    {
+        $this->allow($request, 'badges.create');
+        $this->authorize('view', $project);
+        $template = ['badge_template_id' => ['nullable', 'integer', Rule::exists('badge_templates', 'id')->whereNull('deleted_at')]];
+        $rules = [...$this->personRules(), 'valid_until' => ['nullable', 'date']];
+        if ($request->has('badges')) {
+            $data = $request->validate(['badges' => ['required', 'array', 'min:1', 'max:500'], ...$template,
+                ...collect($rules)->mapWithKeys(fn ($r, $k) => ["badges.*.{$k}" => $r])->all()]);
+            DB::transaction(function () use ($project, $data, $request) {
+                foreach ($data['badges'] as $row) {
+                    $this->createForProject($project, $row, $data['badge_template_id'] ?? null, $request->user()->id);
+                }
+            });
+
+            return $this->index($request, $project)->response()->setStatusCode(201);
+        }
+        $data = $request->validate([...$rules, ...$template]);
+        $badge = DB::transaction(fn () => $this->createForProject($project, $data, $data['badge_template_id'] ?? null, $request->user()->id));
+
+        return (new BadgeResource($badge->load(self::RELATIONS)))->response()->setStatusCode(201);
+    }
+
+    /** PDF des badges du projet (`ids`, sinon tous) ; `layout` : cards ou sheet. Les badges sont marqués imprimés. */
+    public function projectPdf(Request $request, Project $project): Response
     {
         $this->allow($request, 'badges.view');
         $this->authorize('view', $project);
         $ids = array_filter(array_map('intval', explode(',', (string) $request->input('ids', ''))));
-        $badges = $project->badges()->with('template')->when($ids, fn ($q) => $q->whereKey($ids))->get();
+        $badges = $project->badges()->with(self::RELATIONS)->when($ids, fn ($q) => $q->whereKey($ids))->get();
         abort_if($badges->isEmpty(), 422, 'Aucun badge à imprimer.');
-        $layout = $request->input('layout') === 'sheet' ? 'sheet' : 'cards';
-        $pdf = QuotePdf::badges($badges, $layout);
-        Badge::query()->whereKey($badges->pluck('id'))->update(['printed_at' => now()]);
+        $pdf = QuotePdf::badges($badges, $request->input('layout') === 'sheet' ? 'a4' : 'card');
+        $userId = $request->user()->id;
+        DB::transaction(function () use ($badges, $userId) {
+            foreach ($badges as $badge) {
+                $badge->status === 'to_print' ? $badge->moveTo('printed', $userId) : $badge->forceFill(['printed_at' => now()])->save();
+            }
+        });
 
         return $request->boolean('inline') ? $pdf->stream('Badges.pdf') : $pdf->download('Badges — '.mb_substr($project->name, 0, 60).'.pdf');
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function createForProject(Project $project, array $row, ?int $templateId, int $userId): Badge
+    {
+        $person = $this->personData($row) + ['client_id' => $project->client_id];
+        $person['lastname'] = ($person['lastname'] ?? null) ?: (($person['firstname'] ?? null) ?: 'Sans nom');
+        $holder = ! empty($person['employee_number'])
+            ? BadgeHolder::query()->where('employee_number', $person['employee_number'])->where('client_id', $project->client_id)->first()
+            : null;
+        if ($holder) {
+            $holder->update($person);
+        } else {
+            $holder = new BadgeHolder($person);
+            $holder->created_by = $userId;
+            $holder->save();
+        }
+        $template = $templateId ? BadgeTemplate::find($templateId) : null;
+        $badge = new Badge([
+            'badge_holder_id' => $holder->id, 'badge_template_id' => $templateId, 'project_id' => $project->id,
+            'client_id' => $project->client_id, 'number' => $template?->takeNumber(), 'valid_until' => $row['valid_until'] ?? null,
+        ]);
+        $badge->created_by = $userId;
+        $badge->save();
+        $badge->events()->create(['status' => 'to_print', 'created_by' => $userId]);
+
+        return $badge;
+    }
+
+    /** Badges que l'utilisateur peut voir : sans projet, ou d'un projet qui lui est visible. */
+    private function visible(Request $request): Builder
+    {
+        $user = $request->user();
+
+        return Badge::query()->when(! $user->can('projects.view'), fn ($q) => $q->where(fn ($w) => $w->whereNull('project_id')
+            ->orWhereIn('project_id', Project::query()->visibleTo($user)->select('id'))));
+    }
+
+    private function ensureNoOtherActive(?int $holderId, ?int $templateId, int $exceptId): void
+    {
+        $exists = Badge::query()->where('badge_holder_id', $holderId)->where('badge_template_id', $templateId)
+            ->whereIn('status', Badge::ACTIVE)->whereKeyNot($exceptId)->exists();
+        abort_if($exists, 422, 'Cette personne a déjà un badge en cours de ce modèle.');
+    }
+
+    /** Champs de la personne acceptés sur les routes de badge (compatibilité de l'onglet Badges du projet). */
+    private function personRules(): array
+    {
+        return [
+            'firstname' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'lastname' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'job_title' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'department' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'division' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'employee_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function personData(array $data): array
+    {
+        $person = array_intersect_key($data, array_flip(['firstname', 'lastname', 'job_title', 'department', 'division', 'employee_number']));
+        if (array_key_exists('address', $data)) {
+            $person['notes'] = $data['address'];
+        }
+        if (array_key_exists('lastname', $person) && ! $person['lastname']) {
+            unset($person['lastname']);
+        }
+
+        return $person;
     }
 
     private function allow(Request $request, string $permission): void
     {
         abort_unless($request->user()->can($permission), 403, "Vous n'avez pas le droit de faire cette action.");
-    }
-
-    private function imageColumn(string $kind): string
-    {
-        return match ($kind) {
-            'logo' => 'logo_path',
-            'background' => 'background_path',
-            default => abort(404, 'Image inconnue.'),
-        };
-    }
-
-    private function badgeRules(): array
-    {
-        return [
-            'badge_template_id' => ['nullable', 'integer', Rule::exists('badge_templates', 'id')->whereNull('deleted_at')],
-            'firstname' => ['nullable', 'string', 'max:255'],
-            'lastname' => ['nullable', 'string', 'max:255'],
-            'job_title' => ['nullable', 'string', 'max:255'],
-            'department' => ['nullable', 'string', 'max:255'],
-            'division' => ['nullable', 'string', 'max:255'],
-            'employee_number' => ['nullable', 'string', 'max:100'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'valid_until' => ['nullable', 'date'],
-        ];
-    }
-
-    private function templateData(Request $request, bool $creating): array
-    {
-        $req = $creating ? 'required' : 'sometimes';
-
-        return $request->validate([
-            'client_id' => ['sometimes', 'nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at')],
-            'name' => [$req, 'string', 'max:255'],
-            'orientation' => ['sometimes', 'in:landscape,portrait'],
-            'primary_color' => ['sometimes', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'text_color' => ['sometimes', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'title' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'subtitle' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'fields' => ['sometimes', 'array'],
-            'fields.*' => ['string', Rule::in(array_keys(BadgeTemplate::FIELDS))],
-            'footer' => ['sometimes', 'nullable', 'string', 'max:255'],
-        ], ['primary_color.regex' => 'Couleur au format #rrggbb.', 'text_color.regex' => 'Couleur au format #rrggbb.'], ['name' => 'nom']);
     }
 }

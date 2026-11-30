@@ -51,7 +51,8 @@ final class Permissions
         'journals' => ['view', 'view.own', 'create', 'update', 'update.own', 'delete'],
         'tech_shares' => ['view', 'view.own', 'create', 'update', 'delete'],
         'tech_access_requests' => ['view', 'view.own', 'create', 'decide'],
-        'badges' => ['view', 'create', 'update', 'delete'],
+        // `templates` : créer et modifier le dessin des modèles de badge
+        'badges' => ['view', 'create', 'update', 'delete', 'templates'],
         'contracts' => ['view', 'create', 'update', 'delete'],
         // Parc automobile ; `.own` : véhicules dont on est le conducteur attitré (lecture et relevés du compteur)
         'vehicles' => ['view', 'view.own', 'create', 'update', 'delete'],
@@ -166,6 +167,7 @@ final class Permissions
                 'client_requests.view', 'client_requests.create', 'client_requests.update', 'client_requests.convert',
                 'projects.view', 'projects.create', 'projects.update',
                 'sites.view',
+                'badges.view',
                 'quotes.view', 'quotes.create', 'quotes.update', 'quotes.validate', 'quotes.export',
                 'delivery_notes.view',
                 'invoices.view',

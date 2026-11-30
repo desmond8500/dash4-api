@@ -16,12 +16,15 @@ it('crée des badges à partir d\'un modèle, importe une liste et imprime en PD
     $pm = userWithRole('project_manager');
     $project = Project::factory()->create(['manager_id' => $pm->id]);
     $other = Project::factory()->create();
+    // Le dessin des modèles est réservé à badges.templates (admin, manager)
     Sanctum::actingAs($pm);
-
+    $this->postJson('/api/v1/badge-templates', ['name' => 'Badge ARP'])->assertForbidden();
+    Sanctum::actingAs(userWithRole('admin'));
     $template = $this->postJson('/api/v1/badge-templates', ['name' => 'Badge ARP', 'primary_color' => '#0f766e', 'fields' => ['job_title', 'employee_number']])
         ->assertCreated()->json('data');
     $this->post("/api/v1/badge-templates/{$template['id']}/images/logo", ['logo' => UploadedFile::fake()->image('logo.png')], ['Accept' => 'application/json'])
         ->assertOk()->assertJsonPath('data.logo_url', fn ($u) => $u !== null);
+    Sanctum::actingAs($pm);
 
     $badge = $this->postJson("/api/v1/projects/{$project->id}/badges", ['firstname' => 'Awa', 'lastname' => 'Ndiaye', 'job_title' => 'Directrice', 'badge_template_id' => $template['id']])
         ->assertCreated()->json('data');

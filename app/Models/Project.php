@@ -90,7 +90,7 @@ class Project extends Model
 
     public function badges(): HasMany
     {
-        return $this->hasMany(Badge::class)->orderBy('lastname')->orderBy('firstname')->orderBy('id');
+        return $this->hasMany(Badge::class)->orderBy('id');
     }
 
     public function receptionReports(): HasMany

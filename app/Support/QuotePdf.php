@@ -330,35 +330,88 @@ final class QuotePdf
      *
      * @param  \Illuminate\Support\Collection<int, Badge>  $badges
      */
-    public static function badges($badges, string $layout = 'cards'): DomPdf
+    /**
+     * Badges en PDF, d'après la mise en page libre de leur modèle (BadgeLayout) :
+     * `card` = une carte CR80 par page, recto puis verso (imprimante à cartes) ;
+     * `a4` = planches de 10 cartes en paysage (9 en portrait) avec traits de coupe, chaque planche de rectos
+     * suivie de celle des versos en miroir, pour une impression recto verso bord long ;
+     * `handover` = liste de remise (nom, numéro, modèle, case de signature).
+     *
+     * @param  \Illuminate\Support\Collection<int, Badge>  $badges
+     */
+    public static function badges($badges, string $format = 'card'): DomPdf
     {
         $company = Company::current();
-        $cards = $badges->map(function (Badge $b) use ($company) {
-            $t = $b->template;
-            $portrait = $t?->orientation === 'portrait';
+        if ($format === 'handover') {
+            return self::paged(Pdf::loadView('pdf.badge_handover', [
+                ...self::common($company),
+                'badges' => $badges,
+                'statuses' => Badge::STATUSES,
+            ])->setPaper('a4'));
+        }
+
+        $images = [];
+        $image = function (?string $path) use (&$images) {
+            if (! $path) {
+                return null;
+            }
+
+            return $images[$path] ??= self::dataUri('public', $path);
+        };
+        $companyLogo = $company->logo_path;
+        $cards = $badges->map(function (Badge $b) use ($image, $companyLogo) {
+            $t = $b->template ?? new BadgeTemplate;
+            [$w, $h] = BadgeLayout::size($t->orientation ?? 'landscape');
+            $resolve = fn (array $elements) => array_map(function (array $e) use ($b, $t, $image, $companyLogo) {
+                $e['value'] = match ($e['type']) {
+                    'text' => (string) ($e['text'] ?? ''),
+                    'field' => BadgeLayout::value((string) ($e['field'] ?? ''), $b, $b->holder),
+                    default => '',
+                };
+                $e['src'] = match ($e['type']) {
+                    'photo' => $image($b->holder?->photo_path),
+                    'logo' => $image($t->logo_path ?: $companyLogo),
+                    default => null,
+                };
+
+                return $e;
+            }, $elements);
 
             return [
-                'badge' => $b,
-                'portrait' => $portrait,
-                'primary' => $t?->primary_color ?? '#1d4ed8',
-                'text' => $t?->text_color ?? '#111827',
-                'title' => $t?->title ?? $company->name,
-                'subtitle' => $t?->subtitle,
-                'footer' => $t?->footer,
-                'fields' => $t ? $t->printedFields() : ['job_title', 'department'],
-                'logo' => $t?->logo_path ? self::dataUri('public', $t->logo_path) : self::dataUri('public', $company->logo_path),
-                'background' => $t?->background_path ? self::dataUri('public', $t->background_path) : null,
-                'photo' => $b->photo_path ? self::dataUri('public', $b->photo_path) : null,
+                'w' => $w, 'h' => $h,
+                'front' => $resolve(BadgeLayout::front($t)),
+                'front_bg' => $image($t->background_path),
+                'back' => $t->has_back ? $resolve(BadgeLayout::back($t)) : null,
+                'back_bg' => $t->has_back ? $image($t->back_background_path) : null,
             ];
-        });
-        $pdf = Pdf::loadView('pdf.badges', ['cards' => $cards, 'layout' => $layout, 'labels' => BadgeTemplate::FIELDS]);
-        if ($layout === 'sheet') {
-            return $pdf->setPaper('a4');
-        }
-        // 85,6 × 54 mm en points ; une carte en portrait si le premier modèle l'est
-        $portrait = (bool) ($cards->first()['portrait'] ?? false);
+        })->values();
 
-        return $pdf->setPaper($portrait ? [0, 0, 153.07, 242.65] : [0, 0, 242.65, 153.07]);
+        if ($format === 'a4') {
+            $pages = [];
+            foreach ($cards->groupBy(fn ($c) => $c['w'] > $c['h'] ? 'l' : 'p') as $group) {
+                $first = $group->first();
+                $portrait = $first['w'] < $first['h'];
+                [$cols, $rows] = $portrait ? [3, 3] : [2, 5];
+                foreach ($group->chunk($cols * $rows) as $chunk) {
+                    $sheet = ['cols' => $cols, 'rows' => $rows, 'w' => $first['w'], 'h' => $first['h'],
+                        'x0' => round((210 - $cols * $first['w']) / 2, 2), 'y0' => round((297 - $rows * $first['h']) / 2, 2)];
+                    $slots = $chunk->values()->map(fn ($c, $i) => ['card' => $c, 'col' => $i % $cols, 'row' => intdiv($i, $cols)]);
+                    $pages[] = [...$sheet, 'side' => 'front', 'slots' => $slots];
+                    if ($slots->contains(fn ($s) => $s['card']['back'] !== null)) {
+                        // Verso en miroir : la carte de la colonne 1 se retrouve en dernière colonne
+                        $pages[] = [...$sheet, 'side' => 'back', 'slots' => $slots->map(fn ($s) => [...$s, 'col' => $cols - 1 - $s['col']])];
+                    }
+                }
+            }
+
+            return Pdf::loadView('pdf.badge_sheets', ['pages' => $pages])->setPaper('a4');
+        }
+
+        $first = $cards->first() ?? ['w' => BadgeLayout::CARD_LONG, 'h' => BadgeLayout::CARD_SHORT];
+        $mm = 72 / 25.4;
+
+        return Pdf::loadView('pdf.badge_cards', ['cards' => $cards, 'w' => $first['w'], 'h' => $first['h']])
+            ->setPaper([0, 0, round($first['w'] * $mm, 2), round($first['h'] * $mm, 2)]);
     }
 
     /** Contrat de maintenance : parties, durée, facturation, prestations et conditions. */

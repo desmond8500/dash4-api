@@ -36,3 +36,6 @@ Schedule::command('backup:run --files')->weeklyOn(0, '02:30')->withoutOverlappin
 
 // Factures impayées : paliers de relance signalés (et relances envoyées si l'envoi automatique est activé).
 Schedule::command('invoices:remind')->dailyAt('08:30')->withoutOverlapping();
+
+// Badges dont la date de validité est passée : « expiré », chaque matin à 6 h 40.
+Schedule::command('badges:expire')->dailyAt('06:40');

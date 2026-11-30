@@ -60,7 +60,7 @@ class PdfImage
     }
 
     /** Applique l'orientation EXIF (rotations et miroirs). */
-    private static function orient(\GdImage $image, int $orientation): \GdImage
+    public static function orient(\GdImage $image, int $orientation): \GdImage
     {
         if (in_array($orientation, [2, 4, 5, 7], true)) {
             imageflip($image, $orientation === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL);

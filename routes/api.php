@@ -12,6 +12,8 @@ use App\Http\Controllers\Api\V1\ClientRequestController;
 use App\Http\Controllers\Api\V1\ClientRequestConvertController;
 use App\Http\Controllers\Api\V1\ClientRequestLinkController;
 use App\Http\Controllers\Api\V1\BadgeController;
+use App\Http\Controllers\Api\V1\BadgeHolderController;
+use App\Http\Controllers\Api\V1\BadgeTemplateController;
 use App\Http\Controllers\Api\V1\CommentController;
 use App\Http\Controllers\Api\V1\ContractController;
 use App\Http\Controllers\Api\V1\ToolController;
@@ -221,19 +223,37 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('dashboard', [DashboardController::class, 'show']);
         Route::put('dashboard/layout', [DashboardController::class, 'layout']);
 
-        // Badges
-        Route::get('badge-templates', [BadgeController::class, 'templates']);
-        Route::post('badge-templates', [BadgeController::class, 'storeTemplate']);
-        Route::patch('badge-templates/{template}', [BadgeController::class, 'updateTemplate']);
-        Route::delete('badge-templates/{template}', [BadgeController::class, 'destroyTemplate']);
-        Route::post('badge-templates/{template}/images/{kind}', [BadgeController::class, 'storeTemplateImage']);
-        Route::delete('badge-templates/{template}/images/{kind}', [BadgeController::class, 'destroyTemplateImage']);
-        Route::get('projects/{project}/badges', [BadgeController::class, 'index']);
-        Route::post('projects/{project}/badges', [BadgeController::class, 'store']);
-        Route::get('projects/{project}/badges/pdf', [BadgeController::class, 'pdf']);
+        // Badges : modèles (dessin libre recto / verso), personnes, badges (affectation, états, PDF)
+        Route::get('badge-templates', [BadgeTemplateController::class, 'index']);
+        Route::post('badge-templates', [BadgeTemplateController::class, 'store']);
+        Route::get('badge-templates/{template}', [BadgeTemplateController::class, 'show']);
+        Route::patch('badge-templates/{template}', [BadgeTemplateController::class, 'update']);
+        Route::delete('badge-templates/{template}', [BadgeTemplateController::class, 'destroy']);
+        Route::post('badge-templates/{template}/duplicate', [BadgeTemplateController::class, 'duplicate']);
+        Route::post('badge-templates/{template}/images/{kind}', [BadgeTemplateController::class, 'storeImage']);
+        Route::delete('badge-templates/{template}/images/{kind}', [BadgeTemplateController::class, 'destroyImage']);
+        Route::post('badge-templates/{template}/assign', [BadgeTemplateController::class, 'assign']);
+        Route::get('badge-templates/{template}/preview', [BadgeTemplateController::class, 'preview']);
+        Route::get('badge-holders', [BadgeHolderController::class, 'index']);
+        Route::post('badge-holders', [BadgeHolderController::class, 'store']);
+        Route::post('badge-holders/import', [BadgeHolderController::class, 'import']);
+        Route::post('badge-holders/photos', [BadgeHolderController::class, 'photos']);
+        Route::get('badge-holders/{holder}', [BadgeHolderController::class, 'show']);
+        Route::patch('badge-holders/{holder}', [BadgeHolderController::class, 'update']);
+        Route::delete('badge-holders/{holder}', [BadgeHolderController::class, 'destroy']);
+        Route::post('badge-holders/{holder}/photo', [BadgeHolderController::class, 'storePhoto']);
+        Route::delete('badge-holders/{holder}/photo', [BadgeHolderController::class, 'destroyPhoto']);
+        Route::get('badges', [BadgeController::class, 'list']);
+        Route::get('badges/pdf', [BadgeController::class, 'pdf']);
+        Route::post('badges/status', [BadgeController::class, 'status']);
+        Route::get('badges/{badge}', [BadgeController::class, 'show']);
         Route::patch('badges/{badge}', [BadgeController::class, 'update']);
         Route::delete('badges/{badge}', [BadgeController::class, 'destroy']);
         Route::post('badges/{badge}/photo', [BadgeController::class, 'storePhoto']);
+        Route::post('badges/{badge}/replace', [BadgeController::class, 'replace']);
+        Route::get('projects/{project}/badges', [BadgeController::class, 'index']);
+        Route::post('projects/{project}/badges', [BadgeController::class, 'store']);
+        Route::get('projects/{project}/badges/pdf', [BadgeController::class, 'projectPdf']);
 
         // Contrats et forfaits
         Route::get('flat-rates', [ContractController::class, 'flatRates']);
