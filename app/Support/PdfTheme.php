@@ -23,6 +23,7 @@ final class PdfTheme
         'contract' => '#334155',         // Contrat : ardoise
         'doe' => '#65a30d',              // DOE : vert pomme
         'project_summary' => '#0891b2',  // Synthèse de projet : cyan
+        'internship' => '#0d9488',       // Rapport et attestation de stage : sarcelle
     ];
 
     public const DEFAULT = '#0a64e6';

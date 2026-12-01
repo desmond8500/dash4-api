@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\InstalledSystemController;
 use App\Http\Controllers\Api\V1\PlanController;
 use App\Http\Controllers\Api\V1\PlanIconController;
 use App\Http\Controllers\Api\V1\QuantityController;
+use App\Http\Controllers\Api\V1\InternController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\JournalController;
 use App\Http\Controllers\Api\V1\LinkController;
@@ -413,6 +414,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('client-request-link-candidates', [ClientRequestLinkController::class, 'candidates']);
         Route::post('client-requests/{clientRequest}/links', [ClientRequestLinkController::class, 'store']);
         Route::delete('client-request-links/{link}', [ClientRequestLinkController::class, 'destroy']);
+
+        // Stagiaires
+        Route::get('interns', [InternController::class, 'index']);
+        Route::post('interns', [InternController::class, 'store']);
+        Route::get('interns/{intern}', [InternController::class, 'show']);
+        Route::patch('interns/{intern}', [InternController::class, 'update']);
+        Route::delete('interns/{intern}', [InternController::class, 'destroy']);
+        Route::get('interns/{intern}/activities', [InternController::class, 'activities']);
+        Route::post('interns/{intern}/activities', [InternController::class, 'storeActivity']);
+        Route::get('interns/{intern}/pdf', [InternController::class, 'pdf']);
+        Route::patch('intern-activities/{activity}', [InternController::class, 'updateActivity']);
+        Route::delete('intern-activities/{activity}', [InternController::class, 'destroyActivity']);
 
         // Imprimantes réseau : impression par e-mail, scans à classer (rattachés ensuite à une fiche)
         Route::get('printers', [PrinterController::class, 'index']);

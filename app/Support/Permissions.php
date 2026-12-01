@@ -58,6 +58,8 @@ final class Permissions
         'vehicles' => ['view', 'view.own', 'create', 'update', 'delete'],
         // Outillage ; `.own` : outils qu'on a en prêt ; `lend` : prêter, enregistrer les retours, relancer
         'tools' => ['view', 'view.own', 'create', 'update', 'delete', 'lend'],
+        // Stagiaires : fiche, activités, rapport de stage et attestation
+        'interns' => ['view', 'create', 'update', 'delete'],
         // Imprimantes réseau : `print` envoyer une impression, `scan` classer les scans reçus, `manage` régler les imprimantes
         'printing' => ['print', 'scan', 'manage'],
         'company' => ['view', 'update'],
@@ -158,6 +160,7 @@ final class Permissions
                 'vehicles.view.own',
                 'tools.view', 'tools.lend',
                 'printing.print', 'printing.scan',
+                'interns.view', 'interns.update',
                 'prices.view',
             ],
 

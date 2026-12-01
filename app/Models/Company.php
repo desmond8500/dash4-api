@@ -27,6 +27,7 @@ class Company extends Model
         'report' => "Rapports d'intervention",
         'acceptance' => 'Procès-verbaux',
         'contract' => 'Contrats',
+        'internship' => 'Attestations et rapports de stage',
     ];
 
     protected function casts(): array

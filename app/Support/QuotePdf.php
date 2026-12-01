@@ -6,6 +6,7 @@ use App\Enums\QuoteLineCategory;
 use App\Models\Company;
 use App\Models\DeliveryNote;
 use App\Models\Document;
+use App\Models\Intern;
 use App\Models\Invoice;
 use App\Models\Badge;
 use App\Models\BadgeTemplate;
@@ -330,6 +331,35 @@ final class QuotePdf
      *
      * @param  \Illuminate\Support\Collection<int, Badge>  $badges
      */
+    /** Rapport de stage : la fiche, les projets, puis les activités (notées, tâches, journaux) sur la période. */
+    public static function internReport(Intern $intern): DomPdf
+    {
+        $company = Company::current();
+        $signatureOn = $company->signatureSettings()['internship'] ?? true;
+
+        return self::paged(Pdf::loadView('pdf.intern_report', [
+            ...self::common($company),
+            'intern' => $intern,
+            'activities' => InternActivities::for($intern),
+            'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
+            'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
+        ])->setPaper('a4'));
+    }
+
+    /** Attestation de stage : nom, dates et durée, signature et cachet de l'entreprise. */
+    public static function internCertificate(Intern $intern): DomPdf
+    {
+        $company = Company::current();
+        $signatureOn = $company->signatureSettings()['internship'] ?? true;
+
+        return self::paged(Pdf::loadView('pdf.intern_certificate', [
+            ...self::common($company),
+            'intern' => $intern,
+            'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
+            'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
+        ])->setPaper('a4'));
+    }
+
     /**
      * Badges en PDF, d'après la mise en page libre de leur modèle (BadgeLayout) :
      * `card` = une carte CR80 par page, recto puis verso (imprimante à cartes) ;
