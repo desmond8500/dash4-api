@@ -106,7 +106,7 @@ it("remplit la fiche d'évaluation (modèle ESP) : questions générales, appré
         ],
     ])->assertOk()
         ->assertJsonPath('data.company_tutor', 'Diène DIAGNE')
-        ->assertJsonPath('data.evaluation.grade', 18.0)
+        ->assertJsonPath('data.evaluation.grade', 18)
         ->assertJsonPath('data.evaluation.has_report', true)
         ->assertJsonPath('data.evaluation.grid', ['presentation-superiors' => 2, 'work-overall' => 3]);
 
