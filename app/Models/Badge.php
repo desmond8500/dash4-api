@@ -34,7 +34,7 @@ class Badge extends Model
 
     protected function casts(): array
     {
-        return ['valid_until' => 'date', 'printed_at' => 'datetime', 'given_at' => 'datetime', 'returned_at' => 'datetime'];
+        return ['valid_until' => 'date', 'printed_at' => 'datetime', 'given_at' => 'datetime', 'returned_at' => 'datetime', 'expiry_notified_at' => 'datetime'];
     }
 
     public function holder(): BelongsTo
@@ -60,6 +60,12 @@ class Badge extends Model
     public function events(): HasMany
     {
         return $this->hasMany(BadgeEvent::class)->latest()->orderByDesc('id');
+    }
+
+    /** Badges encore en circulation (imprimés ou remis) dont la personne est partie : à récupérer. */
+    public function scopeToCollect(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
+    {
+        return $q->whereIn('status', ['printed', 'given'])->whereHas('holder', fn ($h) => $h->where('status', 'left'));
     }
 
     public function isActive(): bool

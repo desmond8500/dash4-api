@@ -26,6 +26,7 @@ final class Preferences
         'invoices' => 'Factures à relancer',
         'fleet' => 'Parc automobile (papiers, entretiens)',
         'tools' => 'Outillage (prêts et retours)',
+        'badges' => 'Badges qui expirent',
     ];
 
     /** Notification => catégorie. */
@@ -42,6 +43,7 @@ final class Preferences
         Notifications\FleetNotification::class => 'fleet',
         Notifications\ToolLoanNotification::class => 'tools',
         Notifications\InvoiceReminderNotification::class => 'invoices',
+        Notifications\BadgeNotification::class => 'badges',
     ];
 
     /** @return array{theme: string, notifications: array<string, bool>} */

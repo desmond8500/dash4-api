@@ -231,3 +231,72 @@ it('reprend les badges des projets : chaque badge retrouve sa personne, avec sa 
         ->and($badges[$c]->holder->fullName())->toBe('Moussa Diop')
         ->and($badges[$c]->badge_template_id)->toBe($t->id);
 });
+
+it('fusionne un doublon : ses badges passent sur la fiche, les champs vides se complètent, sauf conflit de modèle', function () {
+    Sanctum::actingAs(userWithRole('project_manager'));
+    $a = BadgeTemplate::create(['name' => 'Chantier']);
+    $b = BadgeTemplate::create(['name' => 'Visiteur']);
+    $keep = BadgeHolder::create(['firstname' => 'Awa', 'lastname' => 'Ndiaye', 'job_title' => 'Cheffe', 'notes' => 'Fiche 1']);
+    $dup = BadgeHolder::create(['firstname' => 'Awa', 'lastname' => 'NDIAYE', 'job_title' => 'Autre', 'employee_number' => 'M-9', 'phone' => '77 1', 'notes' => 'Fiche 2']);
+    Badge::create(['badge_holder_id' => $keep->id, 'badge_template_id' => $a->id]);
+    $moved = Badge::create(['badge_holder_id' => $dup->id, 'badge_template_id' => $b->id]);
+
+    $this->postJson("/api/v1/badge-holders/{$keep->id}/merge", ['from_id' => $keep->id])->assertStatus(422);
+    $this->postJson("/api/v1/badge-holders/{$keep->id}/merge", ['from_id' => $dup->id])->assertOk()
+        ->assertJsonPath('data.job_title', 'Cheffe')->assertJsonPath('data.employee_number', 'M-9')->assertJsonPath('data.phone', '77 1')
+        ->assertJsonPath('data.notes', "Fiche 1\nFiche 2")->assertJsonPath('data.active_badges_count', 2);
+    expect($moved->refresh()->badge_holder_id)->toBe($keep->id)->and(BadgeHolder::find($dup->id))->toBeNull()
+        ->and($moved->events()->first()->note)->toBe('Fiche fusionnée avec celle de Awa Ndiaye');
+
+    // Deux badges en cours du même modèle : on ne fusionne pas
+    $other = BadgeHolder::create(['lastname' => 'Ndiaye']);
+    Badge::create(['badge_holder_id' => $other->id, 'badge_template_id' => $a->id]);
+    $this->postJson("/api/v1/badge-holders/{$keep->id}/merge", ['from_id' => $other->id])->assertStatus(422)
+        ->assertJsonPath('message', fn ($m) => str_contains($m, '« Chantier »'));
+});
+
+it('prévient 30 jours avant l\'expiration, une fois par badge, ceux qui voient le badge', function () {
+    $admin = userWithRole('admin');
+    $pm = userWithRole('project_manager');
+    $other = Project::factory()->create();
+    $t = BadgeTemplate::create(['name' => 'Chantier']);
+    $make = fn (string $name, int $days, string $status = 'given', ?Project $p = null) => tap(
+        Badge::create(['badge_holder_id' => BadgeHolder::create(['firstname' => 'P', 'lastname' => $name])->id, 'badge_template_id' => $t->id, 'project_id' => $p?->id, 'valid_until' => today()->addDays($days)]),
+        fn ($b) => $b->forceFill(['status' => $status])->save(),
+    );
+    $make('Diop', 20);
+    $make('Sall', 5, 'printed');
+    $make('Ba', 60);
+    $make('Fall', 10, 'returned');
+    $make('Kane', 15, 'given', $other);
+
+    $this->artisan('badges:expire')->assertSuccessful();
+    $n = $admin->notifications()->first()->data;
+    expect($admin->notifications()->count())->toBe(1)->and($n['kind'])->toBe('badge.expiring')->and($n['badge_template_id'])->toBe($t->id)
+        ->and($n['title'])->toBe('3 badges « Chantier » expirent bientôt')
+        ->and($n['body'])->toContain('P Sall, P Kane, P Diop')->not->toContain('P Ba');
+    // Le chef de projet ne voit pas le badge du projet d'un autre
+    expect($pm->notifications()->first()->data['title'])->toBe('2 badges « Chantier » expirent bientôt');
+
+    $this->artisan('badges:expire')->assertSuccessful();
+    expect($admin->notifications()->count())->toBe(1);
+    // Nouvelle date : nouvelle alerte le moment venu
+    Sanctum::actingAs($admin);
+    $diop = Badge::whereHas('holder', fn ($h) => $h->where('lastname', 'Diop'))->first();
+    $this->patchJson("/api/v1/badges/{$diop->id}", ['valid_until' => today()->addDays(25)->toDateString()])->assertOk();
+    expect($diop->refresh()->expiry_notified_at)->toBeNull();
+});
+
+it('liste les badges à récupérer : imprimés ou remis à une personne partie', function () {
+    Sanctum::actingAs(userWithRole('admin'));
+    $t = BadgeTemplate::create(['name' => 'Chantier']);
+    $gone = BadgeHolder::create(['lastname' => 'Partie', 'status' => 'left']);
+    $here = BadgeHolder::create(['lastname' => 'Là']);
+    $given = Badge::create(['badge_holder_id' => $gone->id, 'badge_template_id' => $t->id]);
+    $given->forceFill(['status' => 'given'])->save();
+    Badge::create(['badge_holder_id' => $gone->id, 'badge_template_id' => $t->id])->forceFill(['status' => 'returned'])->save();
+    Badge::create(['badge_holder_id' => $here->id, 'badge_template_id' => $t->id])->forceFill(['status' => 'given'])->save();
+
+    $this->getJson("/api/v1/badges?template_id={$t->id}&status=to_collect")->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $given->id)->assertJsonPath('meta.counts.to_collect', 1);
+});

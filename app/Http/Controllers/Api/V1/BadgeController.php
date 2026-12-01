@@ -28,7 +28,10 @@ class BadgeController extends Controller
 {
     private const RELATIONS = ['holder.client', 'template', 'project', 'client'];
 
-    /** GET /api/v1/badges — `template_id`, `holder_id`, `project_id`, `client_id`, `status` (ou `active`), `search`. */
+    /**
+     * GET /api/v1/badges — `template_id`, `holder_id`, `project_id`, `client_id`, `search`, `status` : un état, `active`,
+     * `all`, ou `to_collect` (badge imprimé ou remis d'une personne partie : à récupérer).
+     */
     public function list(Request $request): JsonResponse
     {
         $this->allow($request, 'badges.view');
@@ -39,7 +42,8 @@ class BadgeController extends Controller
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->integer('project_id')))
             ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->integer('client_id')))
             ->when($status === 'active', fn ($q) => $q->whereIn('status', Badge::ACTIVE))
-            ->when($status && $status !== 'active' && $status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($status === 'to_collect', fn ($q) => $q->toCollect())
+            ->when($status && ! in_array($status, ['active', 'all', 'to_collect'], true), fn ($q) => $q->where('status', $status))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $like = '%'.$request->string('search').'%';
                 $q->where(fn ($w) => $w->where('number', 'like', $like)->orWhereHas('holder', fn ($h) => $h->search((string) $request->string('search'))));
@@ -52,7 +56,8 @@ class BadgeController extends Controller
             'data' => BadgeResource::collection($page->items())->resolve($request),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total(),
                 'counts' => $request->filled('template_id') ? $this->visible($request)->where('badge_template_id', $request->integer('template_id'))
-                    ->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status') : null],
+                    ->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status')
+                    ->put('to_collect', $this->visible($request)->where('badge_template_id', $request->integer('template_id'))->toCollect()->count()) : null],
         ]);
     }
 
@@ -91,7 +96,12 @@ class BadgeController extends Controller
             if ($person && $badge->holder) {
                 $badge->holder->update($person);
             }
-            $badge->update(array_intersect_key($data, array_flip(['number', 'valid_until', 'project_id', 'client_id', 'badge_template_id'])));
+            $badge->fill(array_intersect_key($data, array_flip(['number', 'valid_until', 'project_id', 'client_id', 'badge_template_id'])));
+            // Nouvelle date de validité : nouvelle alerte 30 jours avant
+            if ($badge->isDirty('valid_until')) {
+                $badge->expiry_notified_at = null;
+            }
+            $badge->save();
         });
 
         return new BadgeResource($badge->refresh()->load(self::RELATIONS));

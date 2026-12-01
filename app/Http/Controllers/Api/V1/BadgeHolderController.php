@@ -200,6 +200,56 @@ class BadgeHolderController extends Controller
         ]);
     }
 
+    /**
+     * POST /api/v1/badge-holders/{id}/merge — `from_id` : le doublon, fondu dans cette fiche puis supprimé.
+     * Ses badges passent sur cette fiche ; les champs vides d'ici prennent ses valeurs ; sa photo n'est reprise
+     * que si cette fiche n'en a pas. Refusé si les deux ont un badge en cours du même modèle.
+     */
+    public function merge(Request $request, BadgeHolder $holder): BadgeHolderResource
+    {
+        $this->allow($request, 'badges.update');
+        $data = $request->validate([
+            'from_id' => ['required', 'integer', Rule::notIn([$holder->id]), Rule::exists('badge_holders', 'id')->whereNull('deleted_at')],
+        ], ['from_id.not_in' => 'Choisissez une autre personne que celle-ci.'], ['from_id' => 'doublon']);
+        $from = BadgeHolder::query()->findOrFail($data['from_id']);
+
+        $clash = BadgeTemplate::query()
+            ->whereIn('id', $holder->activeBadges()->select('badge_template_id'))
+            ->whereIn('id', $from->activeBadges()->select('badge_template_id'))
+            ->pluck('name');
+        abort_if($clash->isNotEmpty(), 422, 'Les deux personnes ont un badge en cours du modèle « '.$clash->implode(' », « ')
+            .' » : remplacez ou supprimez l\'un des deux avant de fusionner.');
+
+        DB::transaction(function () use ($holder, $from, $request) {
+            $fill = [];
+            foreach (BadgeHolder::EDITABLE as $field) {
+                if (in_array($field, ['status', 'left_at', 'notes'], true)) {
+                    continue;
+                }
+                if (blank($holder->{$field}) && filled($from->{$field})) {
+                    $fill[$field] = $from->{$field};
+                }
+            }
+            if (filled($from->notes)) {
+                $fill['notes'] = trim(($holder->notes ? $holder->notes."\n" : '').$from->notes);
+            }
+            if (! $holder->photo_path && $from->photo_path) {
+                $fill['photo_path'] = $from->photo_path;
+            } elseif ($from->photo_path) {
+                Storage::disk('public')->delete($from->photo_path);
+            }
+            $holder->forceFill($fill)->save();
+            foreach ($from->badges()->get() as $badge) {
+                $badge->forceFill(['badge_holder_id' => $holder->id])->save();
+                $badge->events()->create(['status' => $badge->status, 'note' => 'Fiche fusionnée avec celle de '.$holder->fullName(), 'created_by' => $request->user()->id]);
+            }
+            $from->forceFill(['photo_path' => null])->save();
+            $from->delete();
+        });
+
+        return new BadgeHolderResource($holder->refresh()->load('client:id,name')->loadCount('activeBadges'));
+    }
+
     /** @param  array<string, mixed>  $row */
     private function duplicateOf(array $row): ?BadgeHolder
     {

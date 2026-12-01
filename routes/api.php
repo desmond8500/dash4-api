@@ -242,6 +242,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::patch('badge-holders/{holder}', [BadgeHolderController::class, 'update']);
         Route::delete('badge-holders/{holder}', [BadgeHolderController::class, 'destroy']);
         Route::post('badge-holders/{holder}/photo', [BadgeHolderController::class, 'storePhoto']);
+        Route::post('badge-holders/{holder}/merge', [BadgeHolderController::class, 'merge']);
         Route::delete('badge-holders/{holder}/photo', [BadgeHolderController::class, 'destroyPhoto']);
         Route::get('badges', [BadgeController::class, 'list']);
         Route::get('badges/pdf', [BadgeController::class, 'pdf']);
