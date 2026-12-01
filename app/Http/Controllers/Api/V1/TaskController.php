@@ -24,7 +24,7 @@ use Illuminate\Validation\Rules\Enum;
  */
 class TaskController extends Controller
 {
-    public const FULL = ['project:id,name,address,latitude,longitude,manager_id', 'client:id,name,address', 'quote:id,number', 'assignees:id,firstname,lastname', 'subtasks', 'creator:id,firstname,lastname', 'completer:id,firstname,lastname'];
+    public const FULL = ['project:id,name,address,latitude,longitude,manager_id,client_id', 'project.client:id,name', 'client:id,name,address', 'quote:id,number', 'assignees:id,firstname,lastname', 'subtasks', 'creator:id,firstname,lastname', 'completer:id,firstname,lastname'];
 
     /**
      * GET /api/v1/tasks — filtres : status (liste), open=1, assigned_to (id ou « me »), project_id, client_id,

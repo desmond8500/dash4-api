@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Client;
 use App\Models\ClientRequest;
 use App\Models\Project;
 use App\Models\Task;
@@ -81,6 +82,18 @@ it('donne le planning de la semaine et les tâches en retard', function () {
 
     Sanctum::actingAs($tech);
     $this->getJson('/api/v1/tasks/summary')->assertJson(['data' => ['mine_open' => 4, 'mine_overdue' => 1]]);
+});
+
+it('donne avec chaque tâche le client et le projet, y compris le client du projet', function () {
+    Sanctum::actingAs(userWithRole('manager'));
+    $client = Client::factory()->create(['name' => 'Société Alpha']);
+    $project = Project::factory()->create(['client_id' => $client->id, 'name' => 'Chantier Nord']);
+    Task::factory()->create(['project_id' => $project->id, 'client_id' => null, 'title' => 'Non planifiée']);
+
+    $this->getJson('/api/v1/tasks?unscheduled=1&open=1')
+        ->assertJsonPath('data.0.project.name', 'Chantier Nord')
+        ->assertJsonPath('data.0.project.client.name', 'Société Alpha')
+        ->assertJsonPath('data.0.client', null);
 });
 
 it('transforme une demande client en tâche affectée à la personne en charge', function () {

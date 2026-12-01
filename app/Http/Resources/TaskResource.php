@@ -25,6 +25,9 @@ class TaskResource extends JsonResource
                 'id' => $this->project->id, 'name' => $this->project->name, 'address' => $this->project->address,
                 'latitude' => $this->project->latitude !== null ? (float) $this->project->latitude : null,
                 'longitude' => $this->project->longitude !== null ? (float) $this->project->longitude : null,
+                'client' => $this->project->relationLoaded('client') && $this->project->client
+                    ? ['id' => $this->project->client->id, 'name' => $this->project->client->name]
+                    : null,
             ] : null),
             'client_id' => $this->client_id,
             'client' => $this->whenLoaded('client', fn () => $this->client ? ['id' => $this->client->id, 'name' => $this->client->name, 'address' => $this->client->address] : null),
