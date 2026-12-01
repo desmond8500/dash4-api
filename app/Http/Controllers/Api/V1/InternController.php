@@ -8,6 +8,7 @@ use App\Http\Resources\InternResource;
 use App\Models\Intern;
 use App\Models\InternActivity;
 use App\Support\InternActivities;
+use App\Support\InternEvaluation;
 use App\Support\QuotePdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,14 @@ class InternController extends Controller
             'data' => InternResource::collection($interns)->resolve($request),
             'meta' => ['years' => Intern::query()->distinct()->orderByDesc('year')->pluck('year')],
         ]);
+    }
+
+    /** GET /api/v1/interns/evaluation-grid — grille de la fiche d'évaluation (modèle ESP). */
+    public function evaluationGrid(Request $request): JsonResponse
+    {
+        $this->allow($request, 'interns.view');
+
+        return response()->json(['data' => InternEvaluation::GRID]);
     }
 
     public function show(Request $request, Intern $intern): InternResource
@@ -127,13 +136,19 @@ class InternController extends Controller
         return response()->json(['message' => 'Activité supprimée.']);
     }
 
-    /** GET /api/v1/interns/{id}/pdf — `type` : report (rapport de stage, par défaut) ou certificate (attestation). */
+    /**
+     * GET /api/v1/interns/{id}/pdf — `type` : report (rapport de stage, par défaut), certificate (attestation)
+     * ou evaluation (fiche d'évaluation, modèle ESP).
+     */
     public function pdf(Request $request, Intern $intern): Response
     {
         $this->allow($request, 'interns.view');
-        $certificate = $request->input('type') === 'certificate';
-        $pdf = $certificate ? QuotePdf::internCertificate($intern) : QuotePdf::internReport($intern);
-        $name = ($certificate ? 'Attestation de stage — ' : 'Rapport de stage — ').$intern->fullName().'.pdf';
+        [$pdf, $title] = match ($request->input('type')) {
+            'certificate' => [QuotePdf::internCertificate($intern), 'Attestation de stage'],
+            'evaluation' => [QuotePdf::internEvaluation($intern), "Fiche d'évaluation de stage"],
+            default => [QuotePdf::internReport($intern), 'Rapport de stage'],
+        };
+        $name = $title.' — '.$intern->fullName().'.pdf';
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }
@@ -149,9 +164,41 @@ class InternController extends Controller
             'end_date' => [$req, 'date', 'after_or_equal:'.($request->input('start_date') ?? $intern?->start_date?->toDateString() ?? '1900-01-01')],
             'user_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')],
             'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'school' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'department' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'topic' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'company_tutor' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'academic_supervisor' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'evaluation' => ['sometimes', 'nullable', 'array'],
+            'evaluation.has_report' => ['nullable', 'boolean'],
+            'evaluation.general' => ['nullable', 'string', 'max:2000'],
+            'evaluation.strengths' => ['nullable', 'string', 'max:2000'],
+            'evaluation.weaknesses' => ['nullable', 'string', 'max:2000'],
+            'evaluation.problems' => ['nullable', 'string', 'max:2000'],
+            'evaluation.grade' => ['nullable', 'numeric', 'min:0', 'max:20'],
+            'evaluation.date' => ['nullable', 'date'],
+            'evaluation.grid' => ['nullable', 'array'],
+            'evaluation.grid.*' => ['nullable', 'integer', 'min:0', 'max:3'],
         ], ['end_date.after_or_equal' => 'La fin du stage doit venir après son début.'], [
             'firstname' => 'prénom', 'lastname' => 'nom', 'year' => 'année', 'start_date' => 'début du stage', 'end_date' => 'fin du stage',
+            'school' => 'établissement', 'department' => 'département', 'topic' => 'thème du stage',
+            'company_tutor' => "tuteur d'entreprise", 'academic_supervisor' => 'professeur suiveur',
+            'evaluation.grade' => 'note du stage', 'evaluation.date' => "date de l'évaluation",
         ]);
+        if (array_key_exists('evaluation', $data) && $data['evaluation'] !== null) {
+            // Grille : clés connues seulement, choix entier de 0 à 3
+            $grid = [];
+            foreach (InternEvaluation::keys() as $key) {
+                $v = ($request->input('evaluation.grid') ?? [])[$key] ?? null;
+                if ($v !== null && $v !== '') {
+                    $grid[$key] = (int) $v;
+                }
+            }
+            $data['evaluation'] = ['grid' => $grid] + array_intersect_key(
+                $request->input('evaluation'),
+                array_flip(['has_report', 'general', 'strengths', 'weaknesses', 'problems', 'grade', 'date']),
+            );
+        }
         if (array_key_exists('year', $data) && $data['year'] === null) {
             unset($data['year']);
         }

@@ -360,6 +360,24 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
+    /** Fiche d'évaluation du stage, modèle de l'ESP : questions générales et appréciations, puis la grille. */
+    public static function internEvaluation(Intern $intern): DomPdf
+    {
+        $company = Company::current();
+        $signatureOn = $company->signatureSettings()['internship'] ?? true;
+        $logo = resource_path('images/esp_logo.png');
+
+        return Pdf::loadView('pdf.intern_evaluation', [
+            ...self::common($company),
+            'intern' => $intern,
+            'evaluation' => InternEvaluation::normalize($intern->evaluation) ?? InternEvaluation::normalize([]),
+            'grid' => InternEvaluation::GRID,
+            'schoolLogo' => is_file($logo) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logo)) : null,
+            'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
+            'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
+        ])->setPaper('a4');
+    }
+
     /**
      * Badges en PDF, d'après la mise en page libre de leur modèle (BadgeLayout) :
      * `card` = une carte CR80 par page, recto puis verso (imprimante à cartes) ;

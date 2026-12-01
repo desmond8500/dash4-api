@@ -418,6 +418,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Stagiaires
         Route::get('interns', [InternController::class, 'index']);
         Route::post('interns', [InternController::class, 'store']);
+        Route::get('interns/evaluation-grid', [InternController::class, 'evaluationGrid']);
         Route::get('interns/{intern}', [InternController::class, 'show']);
         Route::patch('interns/{intern}', [InternController::class, 'update']);
         Route::delete('interns/{intern}', [InternController::class, 'destroy']);

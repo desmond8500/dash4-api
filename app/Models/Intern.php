@@ -15,11 +15,14 @@ class Intern extends Model
 
     public const STATUSES = ['upcoming' => 'À venir', 'current' => 'En cours', 'done' => 'Terminé'];
 
-    protected $fillable = ['firstname', 'lastname', 'year', 'start_date', 'end_date', 'user_id', 'notes'];
+    protected $fillable = [
+        'firstname', 'lastname', 'year', 'start_date', 'end_date', 'user_id', 'notes',
+        'school', 'department', 'topic', 'company_tutor', 'academic_supervisor', 'evaluation',
+    ];
 
     protected function casts(): array
     {
-        return ['start_date' => 'date', 'end_date' => 'date', 'year' => 'integer'];
+        return ['start_date' => 'date', 'end_date' => 'date', 'year' => 'integer', 'evaluation' => 'array'];
     }
 
     public function user(): BelongsTo

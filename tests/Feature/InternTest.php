@@ -86,3 +86,42 @@ it('rédige l\'attestation avec les dates et la durée du stage', function () {
     expect($html)->toContain('Awa NDIAYE')->toContain('05/01/2026')->toContain('04/04/2026')->toContain('3 mois')
         ->toContain('Yonkou SARL')->toContain('Fait à Dakar');
 });
+
+it("remplit la fiche d'évaluation (modèle ESP) : questions générales, appréciations, note et grille", function () {
+    Sanctum::actingAs(userWithRole('admin'));
+    $intern = Intern::create(['firstname' => 'Mame Léna', 'lastname' => 'Sarr', 'year' => 2026, 'start_date' => '2026-05-04', 'end_date' => '2026-07-17']);
+    \App\Models\Company::current()->forceFill(['name' => 'Tyto Services', 'city' => 'Dakar'])->save();
+
+    $this->getJson('/api/v1/interns/evaluation-grid')->assertOk()->assertJsonCount(3, 'data')
+        ->assertJsonPath('data.0.criteria.0.key', 'superiors')->assertJsonPath('data.2.criteria.0.options.3', 'ingénieur');
+
+    $this->patchJson("/api/v1/interns/{$intern->id}", [
+        'topic' => 'Installation du système de sécurité incendie',
+        'company_tutor' => 'Diène DIAGNE',
+        'academic_supervisor' => 'Dr Boubacar NIANG',
+        'evaluation' => [
+            'has_report' => true, 'general' => 'Engagée dans le travail', 'strengths' => 'Bonne base technique',
+            'weaknesses' => 'Expérience de terrain', 'problems' => 'Pas de problème noté', 'grade' => 18, 'date' => '2026-07-18',
+            'grid' => ['presentation-superiors' => 2, 'work-overall' => 3, 'inconnu' => 1],
+        ],
+    ])->assertOk()
+        ->assertJsonPath('data.company_tutor', 'Diène DIAGNE')
+        ->assertJsonPath('data.evaluation.grade', 18.0)
+        ->assertJsonPath('data.evaluation.has_report', true)
+        ->assertJsonPath('data.evaluation.grid', ['presentation-superiors' => 2, 'work-overall' => 3]);
+
+    $this->patchJson("/api/v1/interns/{$intern->id}", ['evaluation' => ['grade' => 25, 'grid' => ['work-level' => 7]]])
+        ->assertStatus(422)->assertJsonValidationErrors(['evaluation.grade', 'evaluation.grid.work-level']);
+
+    $intern->refresh();
+    $html = view('pdf.intern_evaluation', [
+        'company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'intern' => $intern,
+        'evaluation' => \App\Support\InternEvaluation::normalize($intern->evaluation), 'grid' => \App\Support\InternEvaluation::GRID,
+        'schoolLogo' => null, 'signature' => null, 'stamp' => null,
+    ])->render();
+    expect($html)->toContain('ÉCOLE SUPÉRIEURE POLYTECHNIQUE')->toContain('DÉPARTEMENT GÉNIE ÉLECTRIQUE')->toContain('STAGE 2026')
+        ->toContain('Mame Léna Sarr')->toContain('Tyto Services')->toContain('Dr Boubacar NIANG')
+        ->toContain('Dakar, le 18 juillet 2026')->toContain('techniques, industriels');
+
+    expect(substr($this->get("/api/v1/interns/{$intern->id}/pdf?type=evaluation")->assertOk()->getContent(), 0, 4))->toBe('%PDF');
+});
