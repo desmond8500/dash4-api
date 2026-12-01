@@ -19,7 +19,10 @@
 
 <div class="body">
     <p>
-        La société <strong>{{ $company->name }}</strong>@if ($company->legal_form), {{ $company->legal_form }}@endif@if ($company->address), sise {{ $company->address }}@if ($company->city), {{ $company->city }}@endif @endif,
+        @php
+            $identity = collect([$company->legal_form, $company->address ? 'sise '.trim($company->address.($company->city ? ', '.$company->city : '')) : null])->filter()->implode(', ');
+        @endphp
+        La société <strong>{{ $company->name }}</strong>{{ $identity ? ', '.$identity : '' }},
         atteste que <strong>{{ $intern->firstname }} {{ mb_strtoupper($intern->lastname) }}</strong>
         a effectué un stage au sein de l'entreprise du <strong>{{ $date($intern->start_date) }}</strong>
         au <strong>{{ $date($intern->end_date) }}</strong>, soit une durée de <strong>{{ $intern->duration() }}</strong>.
