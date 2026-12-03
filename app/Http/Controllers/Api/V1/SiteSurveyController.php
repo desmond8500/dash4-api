@@ -142,6 +142,15 @@ class SiteSurveyController extends Controller
         $user = $request->user();
         $survey = $this->find($uuid);
         $this->allow($survey->isVisibleTo($user) && $user->can('quotes.create'));
+        // Demande rejouée par la file d'attente du téléphone : le devis déjà créé
+        $clientUuid = $request->validate(['client_uuid' => ['nullable', 'uuid']])['client_uuid'] ?? null;
+        if ($clientUuid && $existing = \App\Models\Quote::withTrashed()->where('client_uuid', $clientUuid)->first()) {
+            return response()->json([
+                'data' => new SiteSurveyResource($survey->load(self::RELATIONS)),
+                'quote' => ['id' => $existing->id, 'number' => $existing->number],
+                'message' => "Devis {$existing->number} déjà créé.",
+            ]);
+        }
         $sections = SiteSurveyTree::sections(SiteSurveyTree::normalize($survey->nodes ?? []));
         abort_if($sections === [], 422, 'Ajoutez au moins un article ou une quantité sur la carte pour générer le devis.');
         $prospect = $survey->prospect ?? [];
@@ -150,11 +159,12 @@ class SiteSurveyController extends Controller
             abort_unless($user->can('clients.create'), 403, "Vous ne pouvez pas créer de client : choisissez un client existant.");
         }
 
-        $quote = DB::transaction(function () use ($survey, $sections, $prospect, $user) {
+        $quote = DB::transaction(function () use ($survey, $sections, $prospect, $user, $clientUuid) {
             if (! $survey->client_id) {
                 $survey->client_id = $this->createClient($prospect, $survey->address, $user->id)->id;
             }
             $quote = QuoteEditing::createDraft([
+                'client_uuid' => $clientUuid,
                 'client_id' => $survey->client_id,
                 'project_id' => $survey->project_id,
                 'title' => $survey->title,

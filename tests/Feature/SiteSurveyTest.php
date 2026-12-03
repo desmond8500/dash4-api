@@ -105,6 +105,12 @@ it('génère le devis : branches en sections, feuilles en lignes, client créé 
     expect($client->address)->toBe('Point E, Dakar')->and($client->contacts()->first()->firstname)->toBe('Awa');
     expect(SiteSurvey::first()->quote_id)->toBe($quote->id);
 
+    // Rejouée par la file d'attente du téléphone : un seul devis
+    $key = (string) Str::uuid();
+    $first = $this->postJson("/api/v1/site-surveys/{$uuid}/quote", ['client_uuid' => $key])->assertCreated()->json('quote.id');
+    $this->postJson("/api/v1/site-surveys/{$uuid}/quote", ['client_uuid' => $key])->assertOk()->assertJsonPath('quote.id', $first);
+    expect(Quote::count())->toBe(2);
+
     // Carte sans article ni quantité : rien à chiffrer
     $empty = (string) Str::uuid();
     $this->putJson("/api/v1/site-surveys/{$empty}", surveyPayload([['id' => 'a', 'label' => 'Idée']]))->assertCreated();
