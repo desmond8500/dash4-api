@@ -416,6 +416,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('client-request-links/{link}', [ClientRequestLinkController::class, 'destroy']);
 
         // Stagiaires
+        Route::get('site-surveys', [\App\Http\Controllers\Api\V1\SiteSurveyController::class, 'index']);
+        Route::get('site-surveys/{uuid}', [\App\Http\Controllers\Api\V1\SiteSurveyController::class, 'show']);
+        Route::put('site-surveys/{uuid}', [\App\Http\Controllers\Api\V1\SiteSurveyController::class, 'upsert']);
+        Route::delete('site-surveys/{uuid}', [\App\Http\Controllers\Api\V1\SiteSurveyController::class, 'destroy']);
+        Route::post('site-surveys/{uuid}/quote', [\App\Http\Controllers\Api\V1\SiteSurveyController::class, 'quote']);
         Route::get('interns', [InternController::class, 'index']);
         Route::post('interns', [InternController::class, 'store']);
         Route::get('interns/evaluation-grid', [InternController::class, 'evaluationGrid']);

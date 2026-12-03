@@ -58,6 +58,8 @@ final class Permissions
         'vehicles' => ['view', 'view.own', 'create', 'update', 'delete'],
         // Outillage ; `.own` : outils qu'on a en prêt ; `lend` : prêter, enregistrer les retours, relancer
         'tools' => ['view', 'view.own', 'create', 'update', 'delete', 'lend'],
+        // Visites de chantier : carte des besoins du client, devis généré depuis la carte (`quotes.create`)
+        'site_surveys' => ['view', 'view.own', 'create', 'update', 'delete'],
         // Stagiaires : fiche, activités, rapport de stage et attestation
         'interns' => ['view', 'create', 'update', 'delete'],
         // Imprimantes réseau : `print` envoyer une impression, `scan` classer les scans reçus, `manage` régler les imprimantes
@@ -161,6 +163,7 @@ final class Permissions
                 'tools.view', 'tools.lend',
                 'printing.print', 'printing.scan',
                 'interns.view', 'interns.update',
+                'site_surveys.view', 'site_surveys.create', 'site_surveys.update',
                 'prices.view',
             ],
 
@@ -182,6 +185,7 @@ final class Permissions
                 'vehicles.view.own',
                 'tools.view.own',
                 'printing.print', 'printing.scan',
+                'site_surveys.view', 'site_surveys.create', 'site_surveys.update', 'site_surveys.delete',
                 'prices.view', 'costs.view',
             ],
 
@@ -242,6 +246,8 @@ final class Permissions
                 'tech_access_requests.view.own', 'tech_access_requests.create',
                 'vehicles.view.own',
                 'tools.view.own',
+                // Ses propres visites : la carte n'a ni prix ni coût
+                'site_surveys.view.own', 'site_surveys.create', 'site_surveys.update',
             ],
         ];
     }
