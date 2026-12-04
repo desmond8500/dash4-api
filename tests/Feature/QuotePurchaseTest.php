@@ -92,3 +92,45 @@ it("laisse le chef de projet préparer l'achat sans prix ; le technicien ne comm
     $this->postJson("/api/v1/quotes/{$quote['id']}/purchases", ['provider_id' => Provider::factory()->create()->id, 'lines' => [['quote_line_id' => $camera, 'quantity' => 1]]])
         ->assertForbidden();
 });
+
+it('répartit les articles du devis par fournisseur, un achat en brouillon chacun, complété à la commande suivante', function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    [$hik, $legrand] = Provider::factory()->count(2)->create();
+    $camera = Article::factory()->create(['designation' => 'Caméra', 'provider_id' => $hik->id, 'unit_cost' => 40000]);
+    $nvr = Article::factory()->create(['designation' => 'NVR', 'provider_id' => $hik->id, 'unit_cost' => 150000]);
+    $coffret = Article::factory()->create(['designation' => 'Coffret', 'provider_id' => $legrand->id]);
+    $orphan = Article::factory()->create(['designation' => 'Support', 'provider_id' => null]);
+    $quote = newQuote(['project_id' => Project::factory()->create()->id]);
+    $section = $quote['sections'][0]['id'];
+    foreach ([$camera, $nvr, $coffret, $orphan] as $article) {
+        addLine($section, ['designation' => $article->designation, 'article_id' => $article->id, 'quantity' => 2]);
+    }
+    addLine($section, ['designation' => 'Câble', 'quantity' => 100, 'category' => 'cable']);
+    $quote = addLine($section, ['designation' => 'Pose', 'quantity' => 1, 'category' => 'service']);
+    $ids = array_column($quote['sections'][0]['lines'], 'id', 'designation');
+    Quote::find($quote['id'])->forceFill(['status' => 'accepted'])->save();
+    Sanctum::actingAs(userWithRole('accountant'));
+
+    // Fournisseur de chaque ligne, ce qui manque sinon ; pas de forfait
+    $providers = $this->getJson("/api/v1/quotes/{$quote['id']}/purchases")->json('data.providers');
+    expect($providers)->toHaveCount(5)
+        ->and($providers[$ids['Caméra']]['provider']['id'])->toBe($hik->id)
+        ->and($providers[$ids['Support']])->toBe(['provider' => null, 'missing' => 'no_provider'])
+        ->and($providers[$ids['Câble']])->toBe(['provider' => null, 'missing' => 'no_article']);
+
+    // Lignes sans fournisseur ou forfaits : refusés
+    $this->postJson("/api/v1/quotes/{$quote['id']}/purchases", ['lines' => [['quote_line_id' => $ids['Support'], 'quantity' => 2], ['quote_line_id' => $ids['Pose'], 'quantity' => 1]]])
+        ->assertStatus(422)->assertJsonPath('message', 'Sans fournisseur ou forfait, à retirer : Support ; Pose.');
+
+    $res = $this->postJson("/api/v1/quotes/{$quote['id']}/purchases", ['lines' => [
+        ['quote_line_id' => $ids['Caméra'], 'quantity' => 2], ['quote_line_id' => $ids['NVR'], 'quantity' => 1], ['quote_line_id' => $ids['Coffret'], 'quantity' => 2],
+    ]])->assertCreated()->assertJsonPath('meta.created', 2)->json('data');
+    expect(collect($res)->pluck('provider_id')->sort()->values()->all())->toBe(collect([$hik->id, $legrand->id])->sort()->values()->all())
+        ->and(collect($res)->firstWhere('provider_id', $hik->id)['lines'])->toHaveCount(2);
+
+    // Deuxième commande : le brouillon du même fournisseur est complété, pas de nouvel achat
+    $this->postJson("/api/v1/quotes/{$quote['id']}/purchases", ['lines' => [['quote_line_id' => $ids['NVR'], 'quantity' => 1]]])
+        ->assertOk()->assertJsonPath('meta.created', 0);
+    expect(Purchase::count())->toBe(2)
+        ->and((float) Purchase::where('provider_id', $hik->id)->first()->lines()->where('quote_line_id', $ids['NVR'])->value('quantity'))->toBe(2.0);
+});
