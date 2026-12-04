@@ -292,3 +292,37 @@ it('change le client d’un devis et lui donne un nom propre, imprimé sur le PD
     $this->patchJson("/api/v1/quotes/{$quote['id']}", ['client_name' => null])->assertOk();
     expect(Quote::find($quote['id'])->clientDisplayName())->toBe('Groupe Kër');
 });
+
+it("réordonne les lignes d'une section quel que soit le statut du devis, sans toucher aux montants", function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = newQuote();
+    $section = $quote['sections'][0]['id'];
+    addLine($section, ['designation' => 'A', 'quantity' => 1, 'unit_cost' => 100, 'coefficient' => 1]);
+    $quote = addLine($section, ['designation' => 'B', 'quantity' => 2, 'unit_cost' => 50, 'coefficient' => 1]);
+    [$a, $b] = array_column($quote['sections'][0]['lines'], 'id');
+
+    foreach (['accepted', 'refused', 'cancelled'] as $status) {
+        Quote::find($quote['id'])->forceFill(['status' => $status])->save();
+        $this->postJson("/api/v1/quote-sections/{$section}/lines/order", ['ids' => [$b, $a]])
+            ->assertOk()
+            ->assertJsonPath('data.sections.0.lines.0.designation', 'B')
+            ->assertJsonPath('data.subtotal', $quote['subtotal']);
+        $this->postJson("/api/v1/quote-sections/{$section}/lines/order", ['ids' => [$a, $b]])
+            ->assertJsonPath('data.sections.0.lines.0.designation', 'A');
+    }
+
+    // Le contenu, lui, reste figé
+    $this->patchJson("/api/v1/quote-lines/{$a}", ['designation' => 'Z'])->assertStatus(422);
+});
+
+it("ne laisse pas réordonner les lignes d'un devis sans droit de modification", function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = newQuote();
+    $section = $quote['sections'][0]['id'];
+    $quote = addLine($section, ['designation' => 'A']);
+    $a = $quote['sections'][0]['lines'][0]['id'];
+    Quote::find($quote['id'])->forceFill(['status' => 'accepted'])->save();
+
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->postJson("/api/v1/quote-sections/{$section}/lines/order", ['ids' => [$a]])->assertForbidden();
+});

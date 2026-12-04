@@ -120,9 +120,10 @@ class QuoteLineController extends Controller
     /** POST /api/v1/quote-sections/{id}/lines/order — `ids` dans le nouvel ordre. */
     public function reorder(Request $request, QuoteSection $section): QuoteResource
     {
+        // L'ordre des lignes ne change ni le contenu ni les montants : il se règle quel que soit le statut
+        // (devis accepté, facturé, refusé…), pour présenter le devis et ses documents dans un ordre lisible.
         $quote = $section->quote;
         $this->authorize('update', $quote);
-        QuoteEditing::ensureEditable($quote);
         $ids = $request->validate([
             'ids' => ['required', 'array'],
             'ids.*' => ['integer', Rule::exists('quote_lines', 'id')->where('quote_section_id', $section->id)],
