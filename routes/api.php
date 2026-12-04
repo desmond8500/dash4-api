@@ -371,6 +371,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('purchase-lines/{line}', [PurchaseController::class, 'removeLine']);
         Route::post('purchases/{purchase}/order', [PurchaseController::class, 'order']);
         Route::post('purchases/{purchase}/cancel', [PurchaseController::class, 'cancel']);
+        Route::post('purchases/{purchase}/merge', [PurchaseController::class, 'merge']);
         Route::post('purchases/{purchase}/receive', [PurchaseController::class, 'receive']);
         Route::get('purchases/{purchase}/pdf', [PurchaseController::class, 'pdf'])->name('purchases.pdf');
         Route::post('delivery-notes/{note}/release', [DeliveryNoteController::class, 'release']);

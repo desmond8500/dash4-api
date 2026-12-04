@@ -173,6 +173,71 @@ class PurchaseController extends Controller
         return $this->full($purchase);
     }
 
+    /**
+     * POST /api/v1/purchases/{id}/merge — `ids` : brouillons du même fournisseur à fusionner dans celui-ci.
+     * Leurs lignes rejoignent l'achat (même ligne de devis, ou même article au même prix sans devis : quantités
+     * additionnées), avec leurs notes, liens, documents et commentaires ; leurs remarques sont ajoutées à la suite.
+     * Les achats fusionnés partent à la corbeille.
+     */
+    public function merge(Request $request, Purchase $purchase): PurchaseResource
+    {
+        $this->authorize('update', $purchase);
+        abort_unless($purchase->isDraft(), 422, "Cet achat est « {$purchase->status->label()} » : seuls les brouillons se fusionnent.");
+        $ids = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['integer', 'distinct', Rule::notIn([$purchase->id]), Rule::exists('purchases', 'id')->whereNull('deleted_at')],
+        ], [], ['ids' => 'achats', 'ids.*' => 'achat'])['ids'];
+
+        $sources = Purchase::query()->whereIn('id', $ids)->get();
+        foreach ($sources as $source) {
+            $this->authorize('update', $source);
+            abort_unless($source->isDraft(), 422, "{$source->number} est « {$source->status->label()} » : seuls les brouillons se fusionnent.");
+            abort_unless($source->provider_id === $purchase->provider_id, 422, "{$source->number} n'est pas chez le même fournisseur.");
+        }
+
+        DB::transaction(function () use ($purchase, $sources) {
+            $lines = $purchase->lines()->get();
+            $position = (int) $lines->max('position');
+            $notes = array_filter([$purchase->notes]);
+
+            foreach ($sources as $source) {
+                foreach ($source->lines()->get() as $line) {
+                    $same = $lines->first(fn (PurchaseLine $l) => $line->quote_line_id
+                        ? $l->quote_line_id === $line->quote_line_id
+                        : ! $l->quote_line_id && $line->article_id && $l->article_id === $line->article_id && abs($l->unit_cost - $line->unit_cost) < 0.0001);
+                    if ($same) {
+                        $same->update(['quantity' => round($same->quantity + $line->quantity, 2)]);
+                        $line->delete();
+                    } else {
+                        $line->forceFill(['purchase_id' => $purchase->id, 'position' => ++$position])->save();
+                        $lines->push($line);
+                    }
+                }
+                $source->notes()->update(['noteable_id' => $purchase->id]);
+                $source->links()->update(['linkable_id' => $purchase->id]);
+                $source->documents()->update(['documentable_id' => $purchase->id]);
+                \App\Models\Comment::query()->where('commentable_type', $source->getMorphClass())->where('commentable_id', $source->id)
+                    ->update(['commentable_id' => $purchase->id]);
+                if (filled($source->notes)) {
+                    $notes[] = "{$source->number} : {$source->notes}";
+                }
+                if (! $purchase->project_id && $source->project_id) {
+                    $purchase->project_id = $source->project_id;
+                }
+                if (! $purchase->expected_at && $source->expected_at) {
+                    $purchase->expected_at = $source->expected_at;
+                }
+                $source->delete();
+            }
+
+            $purchase->notes = $notes ? implode("\n\n", $notes) : null;
+            $purchase->save();
+            $purchase->recalculate();
+        });
+
+        return $this->full($purchase);
+    }
+
     /** POST /api/v1/purchases/{id}/cancel — seulement si rien n'a été reçu. */
     public function cancel(Purchase $purchase): PurchaseResource
     {
