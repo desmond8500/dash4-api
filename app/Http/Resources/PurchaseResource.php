@@ -35,6 +35,7 @@ class PurchaseResource extends JsonResource
                 'id' => $l->id,
                 'position' => $l->position,
                 'article_id' => $l->article_id,
+                'quote_line_id' => $l->quote_line_id,
                 'article' => $l->article ? ['id' => $l->article->id, 'designation' => $l->article->designation, 'quantity' => $l->article->quantity] : null,
                 'designation' => $l->designation,
                 'reference' => $l->reference,
@@ -44,6 +45,11 @@ class PurchaseResource extends JsonResource
                 'remaining_quantity' => $l->remaining(),
                 ...($costs ? ['unit_cost' => $l->unit_cost, 'line_total' => $l->line_total] : []),
             ])->values()),
+            // Devis d'où viennent des lignes (commande depuis un devis)
+            'quotes' => $this->whenLoaded('lines', fn () => $this->lines
+                ->map(fn ($l) => $l->relationLoaded('quoteLine') ? $l->quoteLine?->section?->quote : null)
+                ->filter()->unique('id')
+                ->map(fn ($q) => ['id' => $q->id, 'number' => $q->number, 'title' => $q->title])->values()),
             'receptions' => $this->whenLoaded('receptions', fn () => $this->receptions->map(fn ($r) => [
                 'id' => $r->id,
                 'received_at' => $r->received_at?->toIso8601String(),

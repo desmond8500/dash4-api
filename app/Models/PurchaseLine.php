@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['position', 'article_id', 'designation', 'reference', 'unit', 'quantity', 'unit_cost'])]
+#[Fillable(['position', 'article_id', 'quote_line_id', 'designation', 'reference', 'unit', 'quantity', 'unit_cost'])]
 class PurchaseLine extends Model
 {
     protected $attributes = ['position' => 0, 'quantity' => 1, 'received_quantity' => 0, 'unit_cost' => 0, 'line_total' => 0];
@@ -24,6 +24,17 @@ class PurchaseLine extends Model
     public function article(): BelongsTo
     {
         return $this->belongsTo(Article::class)->withTrashed();
+    }
+
+    public function purchase(): BelongsTo
+    {
+        return $this->belongsTo(Purchase::class);
+    }
+
+    /** Ligne de devis d'où vient la ligne (commande depuis un devis). */
+    public function quoteLine(): BelongsTo
+    {
+        return $this->belongsTo(QuoteLine::class);
     }
 
     public function remaining(): float

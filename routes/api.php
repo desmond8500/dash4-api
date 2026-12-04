@@ -300,6 +300,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('quotes/{quote}/grouped-quotes', [QuoteController::class, 'attachGrouped']);
         Route::delete('quotes/{quote}/grouped-quotes/{child}', [QuoteController::class, 'detachGrouped']);
         Route::post('quotes/{quote}/site-equipment', [QuoteSiteController::class, 'store']);
+        Route::get('quotes/{quote}/purchases', [\App\Http\Controllers\Api\V1\QuotePurchaseController::class, 'index']);
+        Route::post('quotes/{quote}/purchases', [\App\Http\Controllers\Api\V1\QuotePurchaseController::class, 'store']);
         Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
         Route::get('quotes/{quote}/quantities', [QuoteController::class, 'quantities'])->name('quotes.quantities');
         Route::post('quotes/{quote}/quantities/lines', [QuoteController::class, 'quantitiesLines']);

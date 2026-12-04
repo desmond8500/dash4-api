@@ -29,7 +29,7 @@ use App\Support\PdfName;
  */
 class PurchaseController extends Controller
 {
-    private const FULL = ['provider', 'project:id,name', 'lines.article', 'receptions.receiver:id,firstname,lastname', 'creator:id,firstname,lastname'];
+    public const FULL = ['provider', 'project:id,name', 'lines.article', 'lines.quoteLine.section.quote:id,number,title', 'receptions.receiver:id,firstname,lastname', 'creator:id,firstname,lastname'];
 
     /** GET /api/v1/purchases — filtres : status (liste), open=1 (à recevoir), provider_id, project_id, search. */
     public function index(Request $request): AnonymousResourceCollection
