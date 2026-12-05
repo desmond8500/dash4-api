@@ -207,3 +207,15 @@ it('cherche dans les mouvements de stock par article ou par motif', function () 
     $this->getJson('/api/v1/stock-movements?search=sonatel')->assertJsonCount(1, 'data');
     $this->getJson('/api/v1/stock-movements?search=inventaire utp')->assertJsonCount(1, 'data')->assertJsonPath('data.0.article.id', $cable->id);
 });
+
+it("trie les articles par date d'ajout et ne garde que ceux sans photo", function () {
+    Sanctum::actingAs(userWithRole('storekeeper'));
+    $old = Article::factory()->create(['designation' => 'B ancien', 'image_path' => 'articles/b.jpg', 'created_at' => now()->subDays(10)]);
+    $mid = Article::factory()->create(['designation' => 'C milieu', 'image_path' => null, 'created_at' => now()->subDays(5)]);
+    $new = Article::factory()->create(['designation' => 'A récent', 'image_path' => '', 'created_at' => now()->subDay()]);
+
+    expect($this->getJson('/api/v1/articles')->json('data.*.id'))->toBe([$new->id, $old->id, $mid->id])
+        ->and($this->getJson('/api/v1/articles?sort=recent')->json('data.*.id'))->toBe([$new->id, $mid->id, $old->id])
+        ->and($this->getJson('/api/v1/articles?sort=oldest')->json('data.*.id'))->toBe([$old->id, $mid->id, $new->id])
+        ->and($this->getJson('/api/v1/articles?without_image=1&sort=oldest')->json('data.*.id'))->toBe([$mid->id, $new->id]);
+});

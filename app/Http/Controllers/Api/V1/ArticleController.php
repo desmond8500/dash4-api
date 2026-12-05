@@ -41,8 +41,14 @@ class ArticleController extends Controller
             ->when($request->filled('storage_location_id'), fn ($q) => $q->where('storage_location_id', $request->integer('storage_location_id')))
             ->when($request->filled('category'), fn ($q) => $q->whereIn('category', explode(',', (string) $request->string('category'))))
             ->when($request->boolean('low'), fn ($q) => $q->low())
+            ->when($request->boolean('without_image'), fn ($q) => $q->where(fn ($w) => $w->whereNull('image_path')->orWhere('image_path', '')))
             ->when(! SyncQuery::isSync($request) && $request->input('active', '1') !== 'all', fn ($q) => $q->where('is_active', $request->boolean('active', true)))
-            ->orderBy('designation')->orderBy('id');
+            // sort : designation (par défaut), recent (dernier ajouté d'abord), oldest (premier ajouté d'abord)
+            ->when(
+                in_array($request->input('sort'), ['recent', 'oldest'], true),
+                fn ($q) => $q->orderBy('created_at', $request->input('sort') === 'recent' ? 'desc' : 'asc')->orderBy('id', $request->input('sort') === 'recent' ? 'desc' : 'asc'),
+                fn ($q) => $q->orderBy('designation')->orderBy('id'),
+            );
         SyncQuery::apply($query, $request);
 
         return ArticleResource::collection($query->paginate(SyncQuery::perPage($request, 50)))->additional(SyncQuery::meta());
