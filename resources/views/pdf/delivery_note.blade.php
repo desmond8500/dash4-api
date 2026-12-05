@@ -41,7 +41,7 @@
     @foreach ($note->lines as $i => $line)
         <tr>
             <td>{{ $i + 1 }}</td>
-            <td class="pre">{{ $line->designation }}</td>
+            <td class="pre">{{ $line->designation }}@if (($line->condition ?? 'new') === 'used') <em>(occasion)</em>@endif</td>
             <td class="ref pre">{{ $line->reference }}</td>
             <td class="center">{{ $qty($line->quantity) }}@if ($line->unit) {{ $line->unit }}@endif</td>
         </tr>
