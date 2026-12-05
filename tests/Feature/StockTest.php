@@ -219,3 +219,48 @@ it("trie les articles par date d'ajout et ne garde que ceux sans photo", functio
         ->and($this->getJson('/api/v1/articles?sort=oldest')->json('data.*.id'))->toBe([$old->id, $mid->id, $new->id])
         ->and($this->getJson('/api/v1/articles?without_image=1&sort=oldest')->json('data.*.id'))->toBe([$mid->id, $new->id]);
 });
+
+it("tient un stock d'occasion à part : entrées, sorties, inventaire, sans seuil ni mélange avec le neuf", function () {
+    Notification::fake();
+    Sanctum::actingAs(userWithRole('storekeeper'));
+    $cam = Article::factory()->inStock(4)->create(['min_quantity' => 2]);
+
+    // Caméras déposées d'un chantier : stock d'occasion
+    $this->postJson("/api/v1/articles/{$cam->id}/movements", ['type' => 'in', 'condition' => 'used', 'quantity' => 3, 'reason' => 'Dépose chantier'])
+        ->assertCreated()->assertJsonPath('data.quantity', 4)->assertJsonPath('data.used_quantity', 3);
+    $this->postJson("/api/v1/articles/{$cam->id}/movements", ['type' => 'out', 'condition' => 'used', 'quantity' => 5])
+        ->assertStatus(422)->assertJsonPath('message', "Stock d'occasion insuffisant pour « {$cam->designation} » : 3 en stock, 5 demandé(s).");
+    $this->postJson("/api/v1/articles/{$cam->id}/movements", ['type' => 'out', 'condition' => 'used', 'quantity' => 2])->assertJsonPath('data.used_quantity', 1);
+    // Inventaire de l'occasion : seule la quantité d'occasion change ; pas d'alerte de seuil
+    $this->postJson("/api/v1/articles/{$cam->id}/movements", ['type' => 'inventory', 'condition' => 'used', 'quantity' => 0])
+        ->assertJsonPath('data.used_quantity', 0)->assertJsonPath('data.quantity', 4);
+    Notification::assertNothingSent();
+
+    $this->getJson("/api/v1/stock-movements?article_id={$cam->id}&condition=used")
+        ->assertJsonCount(3, 'data')->assertJsonPath('data.0.condition.label', 'Occasion');
+    $this->postJson("/api/v1/articles/{$cam->id}/movements", ['type' => 'in', 'condition' => 'used', 'quantity' => 1]);
+    expect($this->getJson('/api/v1/articles?used=1')->json('data.*.id'))->toBe([$cam->id]);
+});
+
+it("sort une ligne de bordereau du stock d'occasion et l'y remet à l'annulation", function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    $cam = Article::factory()->inStock(5)->create(['category' => 'device']);
+    $cam->forceFill(['used_quantity' => 1])->save();
+    $client = Client::factory()->create();
+    $quote = $this->postJson('/api/v1/quotes', ['client_id' => $client->id, 'title' => 'Dépannage'])->json('data');
+    $note = $this->postJson("/api/v1/quotes/{$quote['id']}/delivery-notes", ['lines' => [
+        ['article_id' => $cam->id, 'designation' => 'Caméra', 'quantity' => 2],
+        ['article_id' => $cam->id, 'designation' => 'Caméra récupérée', 'quantity' => 2, 'condition' => 'used'],
+    ]])->json('data.delivery_notes.0');
+    expect($note['lines'][1]['condition'])->toBe('used');
+
+    Sanctum::actingAs(userWithRole('storekeeper'));
+    $this->postJson("/api/v1/delivery-notes/{$note['id']}/release")->assertStatus(422)
+        ->assertJsonPath('message', "Stock insuffisant : {$cam->designation} (1 en stock d'occasion, 2 à sortir).");
+    $cam->forceFill(['used_quantity' => 3])->save();
+    $this->postJson("/api/v1/delivery-notes/{$note['id']}/release")->assertOk();
+    expect($cam->refresh()->quantity)->toEqual(3)->and($cam->used_quantity)->toEqual(1);
+
+    $this->postJson("/api/v1/delivery-notes/{$note['id']}/restock")->assertOk();
+    expect($cam->refresh()->quantity)->toEqual(5)->and($cam->used_quantity)->toEqual(3);
+});

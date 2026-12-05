@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['position', 'article_id', 'designation', 'reference', 'unit', 'quantity'])]
+#[Fillable(['position', 'article_id', 'designation', 'reference', 'unit', 'quantity', 'condition'])]
 class DeliveryNoteLine extends Model
 {
     protected $attributes = ['position' => 0, 'quantity' => 1];

@@ -21,6 +21,7 @@ class StockMovementResource extends JsonResource
                 'id' => $this->article->id, 'designation' => $this->article->designation, 'reference' => $this->article->reference, 'unit' => $this->article->unit,
             ] : null),
             'type' => ['value' => $this->type->value, 'label' => $this->type->label()],
+            'condition' => ['value' => ($this->condition ?? \App\Enums\StockCondition::New)->value, 'label' => ($this->condition ?? \App\Enums\StockCondition::New)->label()],
             'quantity' => $this->quantity,
             'quantity_after' => $this->quantity_after,
             'reason' => $this->reason,

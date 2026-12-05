@@ -32,6 +32,7 @@ class Article extends Model
         'unit_cost' => 0,
         'coefficient' => 1,
         'quantity' => 0,
+        'used_quantity' => 0,
         'is_active' => true,
     ];
 
@@ -43,6 +44,7 @@ class Article extends Model
             'coefficient' => 'float',
             'foreign_price' => 'float',
             'quantity' => 'float',
+            'used_quantity' => 'float',
             'min_quantity' => 'float',
             'weight' => 'float',
             'is_active' => 'boolean',

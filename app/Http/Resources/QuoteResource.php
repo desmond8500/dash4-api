@@ -141,7 +141,7 @@ class QuoteResource extends JsonResource
                 'todo' => $n->todo,
                 'show_logo' => $n->show_logo,
                 'stock_released_at' => $n->stock_released_at?->toIso8601String(),
-                'lines' => $n->lines->map(fn ($l) => $l->only(['id', 'article_id', 'designation', 'reference', 'unit', 'quantity']))->values(),
+                'lines' => $n->lines->map(fn ($l) => [...$l->only(['id', 'article_id', 'designation', 'reference', 'unit', 'quantity']), 'condition' => $l->condition ?? 'new'])->values(),
             ])->values()),
             'emails' => $this->whenLoaded('emails', fn () => $this->emails->map(fn ($m) => [
                 'id' => $m->id,

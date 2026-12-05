@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\StockCondition;
 use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ArticleResource;
@@ -18,7 +19,7 @@ use Illuminate\Validation\Rule;
 /** Mouvements de stock : journal, et saisie à la main (entrée, sortie, inventaire) avec stock.move. */
 class StockMovementController extends Controller
 {
-    /** GET /api/v1/stock-movements — filtres : article_id, project_id, type, from, to. */
+    /** GET /api/v1/stock-movements — filtres : article_id, project_id, type, condition (new, used), from, to. */
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Article::class);
@@ -26,6 +27,7 @@ class StockMovementController extends Controller
             ->when($request->filled('article_id'), fn ($q) => $q->where('article_id', $request->integer('article_id')))
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->integer('project_id')))
             ->when($request->filled('type'), fn ($q) => $q->whereIn('type', explode(',', (string) $request->string('type'))))
+            ->when($request->filled('condition'), fn ($q) => $q->where('condition', (string) $request->string('condition')))
             ->when($request->filled('from'), fn ($q) => $q->whereDate('moved_at', '>=', $request->date('from')))
             ->when($request->filled('to'), fn ($q) => $q->whereDate('moved_at', '<=', $request->date('to')))
             // Recherche mot par mot : article (désignation, référence), motif, projet
@@ -44,7 +46,8 @@ class StockMovementController extends Controller
 
     /**
      * POST /api/v1/articles/{id}/movements — `type` in | out | inventory, `quantity`
-     * (pour un inventaire : la quantité comptée), `reason`, `project_id`, `client_uuid` (hors ligne).
+     * (pour un inventaire : la quantité comptée), `condition` new (par défaut) | used (stock d'occasion),
+     * `reason`, `project_id`, `client_uuid` (hors ligne).
      */
     public function store(Request $request, Article $article): JsonResponse
     {
@@ -53,10 +56,11 @@ class StockMovementController extends Controller
             'client_uuid' => ['nullable', 'uuid'],
             'type' => ['required', Rule::in(array_map(fn ($t) => $t->value, StockMovementType::manual()))],
             'quantity' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'condition' => ['sometimes', 'nullable', Rule::enum(StockCondition::class)],
             'reason' => ['nullable', 'string', 'max:255'],
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')->whereNull('deleted_at')],
             'moved_at' => ['sometimes', 'date', 'before_or_equal:now'],
-        ], [], ['type' => 'type de mouvement', 'quantity' => 'quantité', 'reason' => 'motif', 'project_id' => 'projet', 'moved_at' => 'date']);
+        ], [], ['type' => 'type de mouvement', 'condition' => 'état', 'quantity' => 'quantité', 'reason' => 'motif', 'project_id' => 'projet', 'moved_at' => 'date']);
 
         if (! empty($data['client_uuid']) && StockMovement::where('client_uuid', $data['client_uuid'])->exists()) {
             return $this->respond($article, 200);
@@ -69,6 +73,7 @@ class StockMovementController extends Controller
             'project_id' => $data['project_id'] ?? null,
             'client_uuid' => $data['client_uuid'] ?? null,
             'moved_at' => $data['moved_at'] ?? now(),
+            'condition' => StockCondition::tryFrom($data['condition'] ?? '') ?? StockCondition::New,
         ];
 
         match ($type) {

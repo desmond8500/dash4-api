@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\StockCondition;
 use App\Enums\StockMovementType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class StockMovement extends Model
     {
         return [
             'type' => StockMovementType::class,
+            'condition' => StockCondition::class,
             'quantity' => 'float',
             'quantity_after' => 'float',
             'unit_cost' => 'float',

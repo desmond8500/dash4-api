@@ -41,6 +41,7 @@ class ArticleController extends Controller
             ->when($request->filled('storage_location_id'), fn ($q) => $q->where('storage_location_id', $request->integer('storage_location_id')))
             ->when($request->filled('category'), fn ($q) => $q->whereIn('category', explode(',', (string) $request->string('category'))))
             ->when($request->boolean('low'), fn ($q) => $q->low())
+            ->when($request->boolean('used'), fn ($q) => $q->where('used_quantity', '>', 0))
             ->when($request->boolean('without_image'), fn ($q) => $q->where(fn ($w) => $w->whereNull('image_path')->orWhere('image_path', '')))
             ->when(! SyncQuery::isSync($request) && $request->input('active', '1') !== 'all', fn ($q) => $q->where('is_active', $request->boolean('active', true)))
             // sort : designation (par défaut), recent (dernier ajouté d'abord), oldest (premier ajouté d'abord)

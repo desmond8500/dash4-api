@@ -27,6 +27,8 @@ class ArticleResource extends JsonResource
             'provider_id' => $this->provider_id,
             'provider' => $this->whenLoaded('provider', fn () => $this->provider ? ['id' => $this->provider->id, 'name' => $this->provider->name] : null),
             'quantity' => $this->quantity,
+            // Stock d'occasion (déposé d'un chantier, retourné…), à part du neuf : ni seuil ni achat
+            'used_quantity' => $this->used_quantity,
             'min_quantity' => $this->min_quantity,
             'is_low' => $this->isLow(),
             'storage_location_id' => $this->storage_location_id,
