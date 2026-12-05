@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Article;
+use App\Models\Client;
 use App\Models\Project;
 use App\Models\Provider;
 use App\Models\Purchase;
@@ -12,8 +13,8 @@ function quoteToOrder(): array
 {
     Sanctum::actingAs(userWithRole('sales'));
     $camera = Article::factory()->create(['designation' => 'Caméra dôme', 'reference' => null, 'unit' => 'u', 'unit_cost' => 42000]);
-    $project = Project::factory()->create();
-    $quote = newQuote(['project_id' => $project->id]);
+    $project = Project::factory()->create(['client_id' => Client::factory()->create()->id]);
+    $quote = newQuote(['client_id' => $project->client_id, 'project_id' => $project->id]);
     $section = $quote['sections'][0]['id'];
     addLine($section, ['designation' => 'Dôme couloir', 'article_id' => $camera->id, 'quantity' => 4, 'unit_cost' => 40000, 'coefficient' => 1.3]);
     addLine($section, ['designation' => 'Câble UTP', 'unit' => 'm', 'quantity' => 150, 'unit_cost' => 300, 'coefficient' => 1.5, 'category' => 'cable']);
@@ -100,7 +101,8 @@ it('répartit les articles du devis par fournisseur, un achat en brouillon chacu
     $nvr = Article::factory()->create(['designation' => 'NVR', 'provider_id' => $hik->id, 'unit_cost' => 150000]);
     $coffret = Article::factory()->create(['designation' => 'Coffret', 'provider_id' => $legrand->id]);
     $orphan = Article::factory()->create(['designation' => 'Support', 'provider_id' => null]);
-    $quote = newQuote(['project_id' => Project::factory()->create()->id]);
+    $project = Project::factory()->create(['client_id' => Client::factory()->create()->id]);
+    $quote = newQuote(['client_id' => $project->client_id, 'project_id' => $project->id]);
     $section = $quote['sections'][0]['id'];
     foreach ([$camera, $nvr, $coffret, $orphan] as $article) {
         addLine($section, ['designation' => $article->designation, 'article_id' => $article->id, 'quantity' => 2]);
