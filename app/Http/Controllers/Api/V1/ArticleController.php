@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Articles du stock. La quantité ne se saisit pas : elle change par les mouvements
@@ -164,6 +165,19 @@ class ArticleController extends Controller
     }
 
     /** POST /api/v1/articles/{id}/image (multipart, champ `image`) */
+    /**
+     * GET /api/v1/articles/{id}/image — le fichier de l'image, servi par l'API (avec les en-têtes CORS)
+     * pour que l'éditeur d'image du web puisse la retoucher (recadrer, pivoter…) et la renvoyer.
+     */
+    public function showImage(Article $article): StreamedResponse
+    {
+        $this->authorize('view', $article);
+        $path = $article->image_path;
+        abort_if(! $path || ! Storage::disk('public')->exists($path), 404, "Cet article n'a pas d'image.");
+
+        return Storage::disk('public')->response($path, basename($path), ['Cache-Control' => 'private, no-cache']);
+    }
+
     public function storeImage(Request $request, Article $article): ArticleResource
     {
         $this->authorize('update', $article);

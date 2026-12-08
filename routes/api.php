@@ -360,6 +360,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('articles/import-costs', [ArticleController::class, 'importCosts']);
         Route::apiResource('articles', ArticleController::class);
         Route::post('articles/{article}/duplicate', [ArticleController::class, 'duplicate']);
+        Route::get('articles/{article}/image', [ArticleController::class, 'showImage']);
         Route::post('articles/{article}/image', [ArticleController::class, 'storeImage']);
         Route::delete('articles/{article}/image', [ArticleController::class, 'destroyImage']);
         Route::put('articles/{article}/dependencies', [ArticleController::class, 'dependencies']);

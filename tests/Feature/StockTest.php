@@ -264,3 +264,21 @@ it("sort une ligne de bordereau du stock d'occasion et l'y remet à l'annulation
     $this->postJson("/api/v1/delivery-notes/{$note['id']}/restock")->assertOk();
     expect($cam->refresh()->quantity)->toEqual(5)->and($cam->used_quantity)->toEqual(3);
 });
+
+it("sert l'image d'un article pour la retoucher, et répond 404 sans image", function () {
+    Illuminate\Support\Facades\Storage::fake('public');
+    Sanctum::actingAs(userWithRole('storekeeper'));
+    $article = Article::factory()->create();
+    $this->getJson("/api/v1/articles/{$article->id}/image")->assertNotFound()->assertJsonPath('message', "Cet article n'a pas d'image.");
+
+    $this->post("/api/v1/articles/{$article->id}/image", ['image' => Illuminate\Http\UploadedFile::fake()->image('photo.png', 120, 80)], ['Accept' => 'application/json'])
+        ->assertOk();
+    $response = $this->get("/api/v1/articles/{$article->id}/image");
+    $response->assertOk();
+    expect($response->headers->get('Content-Type'))->toStartWith('image/png')
+        ->and(strlen($response->streamedContent()))->toBeGreaterThan(0);
+
+    // Un technicien voit l'article, donc son image (sans prix ni coût : ce n'est qu'une photo)
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->get("/api/v1/articles/{$article->id}/image")->assertOk();
+});
