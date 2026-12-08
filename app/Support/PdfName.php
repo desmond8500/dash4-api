@@ -36,9 +36,9 @@ final class PdfName
         return self::make([$type, $quote->clientDisplayName(), $quote->title, $quote->number, $suffix], $extension);
     }
 
-    public static function invoice(Invoice $invoice): string
+    public static function invoice(Invoice $invoice, ?string $suffix = null): string
     {
-        return self::make([$invoice->client?->name, $invoice->title, $invoice->number ?? 'Brouillon']);
+        return self::make([$invoice->client?->name, $invoice->title, $invoice->number ?? 'Brouillon', $suffix]);
     }
 
     public static function creditNote(CreditNote $note): string

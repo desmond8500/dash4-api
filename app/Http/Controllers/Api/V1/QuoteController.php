@@ -208,8 +208,9 @@ class QuoteController extends Controller
     {
         $this->authorize('export', $quote);
         $proposal = $request->boolean('proposal');
-        $pdf = QuotePdf::quote($quote, $request->has('neutral') ? $request->boolean('neutral') : null, $request->boolean('tracking', true), $proposal);
-        $filename = PdfName::quote($quote->loadMissing('client'), $proposal ? 'Devis et proposition technique' : null);
+        $withoutTotal = $request->boolean('without_total');
+        $pdf = QuotePdf::quote($quote, $request->has('neutral') ? $request->boolean('neutral') : null, $request->boolean('tracking', true), $proposal, $withoutTotal);
+        $filename = PdfName::quote($quote->loadMissing('client'), $proposal ? 'Devis et proposition technique' : null, $withoutTotal ? 'sans total' : null);
 
         return $request->boolean('inline') ? $pdf->stream($filename) : $pdf->download($filename);
     }

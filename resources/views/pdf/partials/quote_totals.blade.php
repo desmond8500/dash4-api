@@ -1,7 +1,9 @@
-{{-- Bas d'un devis, sans cadre : signature et cachet à gauche, totaux à droite. $q : le devis. --}}
+{{-- Bas d'un devis, sans cadre : signature et cachet à gauche, totaux à droite. $q : le devis.
+     $withoutTotal (option « sans total général ») : signature seule. --}}
 <table class="bottom avoid-break"><tr>
     <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
     <td>
+        @if (empty($withoutTotal))
         <table class="totals">
             <tr><td>TOTAL HT</td><td class="num">{{ $money($q->subtotal) }} {{ $symbol }}</td></tr>
             @if ($q->discount_amount > 0)
@@ -18,5 +20,6 @@
                 <tr class="grand"><td>TOTAL</td><td class="num">{{ $money($q->total) }} {{ $symbol }}</td></tr>
             @endif
         </table>
+        @endif
     </td>
 </tr></table>

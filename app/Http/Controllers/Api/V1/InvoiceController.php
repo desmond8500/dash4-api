@@ -290,8 +290,12 @@ class InvoiceController extends Controller
     public function pdf(Request $request, Invoice $invoice): Response
     {
         $this->authorize('view', $invoice);
-        $pdf = QuotePdf::invoice($invoice, $request->boolean('tracking', true));
-        $filename = PdfName::invoice($invoice->loadMissing('client'));
+        // without_total=1 : sans le tableau des totaux ; proposal=1 : proposition technique du devis à la suite
+        $withoutTotal = $request->boolean('without_total');
+        $proposal = $request->boolean('proposal');
+        $pdf = QuotePdf::invoice($invoice, $request->boolean('tracking', true), $withoutTotal, $proposal);
+        $suffix = implode(', ', array_filter([$proposal ? 'avec proposition technique' : null, $withoutTotal ? 'sans total' : null]));
+        $filename = PdfName::invoice($invoice->loadMissing('client'), $suffix ?: null);
 
         return $request->boolean('inline') ? $pdf->stream($filename) : $pdf->download($filename);
     }

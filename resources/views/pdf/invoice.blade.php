@@ -103,6 +103,7 @@
 <table class="bottom avoid-break"><tr>
     <td class="sign-cell" style="width:56%">@include('pdf.partials.signature')</td>
     <td>
+        @if (empty($withoutTotal))
         <table class="totals">
             <tr><td>TOTAL HT</td><td class="num">{{ $money($invoice->subtotal) }} {{ $symbol }}</td></tr>
             @if ($invoice->tax_mode->value === 'vat')
@@ -122,6 +123,7 @@
                 <tr><td>RESTE À PAYER</td><td class="num"><strong>{{ $money($invoice->remainingAmount()) }} {{ $symbol }}</strong></td></tr>
             @endif
         </table>
+        @endif
     </td>
 </tr></table>
 
@@ -148,6 +150,11 @@
     @include('pdf.partials.quote_lines', ['q' => $grouped])
     @include('pdf.partials.quote_totals', ['q' => $grouped])
 </div>
+@endforeach
+
+{{-- Option « avec proposition technique » : celle du devis facturé (de chaque devis d'un devis groupé) --}}
+@foreach ($proposals ?? [] as $proposal)
+<div style="page-break-before: always">@include('pdf.partials.proposal_body', $proposal)</div>
 @endforeach
 @include('pdf.partials.tracking')
 </body>

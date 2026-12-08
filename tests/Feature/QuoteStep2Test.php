@@ -485,3 +485,48 @@ it('laisse le chef de projet envoyer la proposition technique sans prix de son d
     Sanctum::actingAs(userWithRole('accountant'));
     $this->postJson("/api/v1/quotes/{$quote['id']}/send", ['document' => 'proposal', 'to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y'])->assertForbidden();
 });
+
+it('télécharge le devis sans total général : ni tableau des totaux ni page de suivi', function () {
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = quoteWithLines();
+    $pages = fn (string $pdf) => preg_match_all('#/Type\s*/Page[^s]#', $pdf);
+
+    $plain = $this->get("/api/v1/quotes/{$quote['id']}/pdf?tracking=0")->assertOk();
+    $noTotal = $this->get("/api/v1/quotes/{$quote['id']}/pdf?without_total=1")->assertOk();
+    $both = $this->get("/api/v1/quotes/{$quote['id']}/pdf?without_total=1&proposal=1")->assertOk();
+
+    expect($pages($noTotal->getContent()))->toBe($pages($plain->getContent()))
+        ->and($noTotal->headers->get('content-disposition'))->toContain('sans total')
+        ->and($pages($both->getContent()))->toBeGreaterThan($pages($noTotal->getContent()));
+
+    // Le bas du devis garde la signature mais plus les totaux
+    $view = fn (bool $without) => view('pdf.partials.quote_totals', [
+        'q' => \App\Models\Quote::findOrFail($quote['id']), 'money' => fn ($v) => (string) $v, 'symbol' => 'F CFA',
+        'signature' => null, 'stamp' => null, 'withoutTotal' => $without,
+    ])->render();
+    expect($view(false))->toContain('TOTAL HT')->toContain('TOTAL TTC')
+        ->and($view(true))->not->toContain('TOTAL HT')->not->toContain('TOTAL TTC');
+});
+
+it('télécharge la facture sans total général et avec la proposition technique du devis', function () {
+    Sanctum::actingAs(userWithRole('admin'));
+    $quote = quoteWithLines();
+    \App\Models\QuoteSection::whereKey($quote['sections'][0]['id'])->update(['proposal' => 'Caméras dôme 4 MP en façade.']);
+    $this->postJson("/api/v1/quotes/{$quote['id']}/status", ['status' => 'accepted'])->assertOk();
+    $invoice = $this->postJson('/api/v1/invoices', ['quote_id' => $quote['id']])->assertCreated()->json('data');
+    $pages = fn (string $pdf) => preg_match_all('#/Type\s*/Page[^s]#', $pdf);
+
+    $plain = $this->get("/api/v1/invoices/{$invoice['id']}/pdf?tracking=0")->assertOk();
+    $noTotal = $this->get("/api/v1/invoices/{$invoice['id']}/pdf?without_total=1")->assertOk();
+    $withProposal = $this->get("/api/v1/invoices/{$invoice['id']}/pdf?tracking=0&proposal=1")->assertOk();
+
+    expect($pages($noTotal->getContent()))->toBe($pages($plain->getContent()))
+        ->and($noTotal->headers->get('content-disposition'))->toContain('sans total')
+        ->and($pages($withProposal->getContent()))->toBeGreaterThan($pages($plain->getContent()))
+        ->and($withProposal->headers->get('content-disposition'))->toContain('proposition technique')
+        ->and(\App\Support\QuotePdf::invoiceProposals(\App\Models\Invoice::findOrFail($invoice['id'])))->toHaveCount(1);
+
+    // Facture sans devis : pas de proposition, le PDF se télécharge quand même
+    $free = $this->postJson('/api/v1/invoices', ['client_id' => \App\Models\Client::factory()->create()->id, 'title' => 'Maintenance'])->json('data');
+    $this->get("/api/v1/invoices/{$free['id']}/pdf?proposal=1&without_total=1")->assertOk();
+});

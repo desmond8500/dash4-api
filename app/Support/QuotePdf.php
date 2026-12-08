@@ -30,8 +30,9 @@ final class QuotePdf
      * @param  bool|null  $neutral  version neutre (sans les informations de l'entreprise) ; null : réglage du devis
      * @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client)
      * @param  bool  $proposal  proposition technique à la suite du devis, dans le même PDF
+     * @param  bool  $withoutTotal  sans le tableau des totaux (total HT, taxe, total général) ; les lignes gardent leurs prix
      */
-    public static function quote(Quote $quote, ?bool $neutral = null, bool $tracking = true, bool $proposal = false): DomPdf
+    public static function quote(Quote $quote, ?bool $neutral = null, bool $tracking = true, bool $proposal = false, bool $withoutTotal = false): DomPdf
     {
         $quote->load([
             'client.phones', 'client.emails', 'project', 'bankAccount',
@@ -49,7 +50,9 @@ final class QuotePdf
             ...self::common($company),
             'quote' => $quote,
             'neutral' => $neutral,
-            'tracking' => $tracking && ! $neutral ? self::quoteTracking($quote) : null,
+            // La page de suivi récapitule les totaux : absente d'un PDF sans total
+            'tracking' => $tracking && ! $neutral && ! $withoutTotal ? self::quoteTracking($quote) : null,
+            'withoutTotal' => $withoutTotal,
             // Instance à part : la proposition ne garde que les centrales et organes des sections
             'proposal' => $proposal ? self::proposalData(Quote::query()->findOrFail($quote->id)) : null,
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
@@ -155,8 +158,12 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
-    /** @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client) */
-    public static function invoice(Invoice $invoice, bool $tracking = true): DomPdf
+    /**
+     * @param  bool  $tracking  page de suivi « Déposé / Payé » en fin de document (pas dans les envois au client)
+     * @param  bool  $withoutTotal  sans le tableau des totaux (total HT, taxe, total général, reste à payer)
+     * @param  bool  $proposal  proposition technique du devis facturé à la suite (celle de chaque devis d'un devis groupé)
+     */
+    public static function invoice(Invoice $invoice, bool $tracking = true, bool $withoutTotal = false, bool $proposal = false): DomPdf
     {
         $invoice->load(['client.phones', 'client.emails', 'project', 'quote', 'bankAccount', 'lines', 'payments', 'creditNotes']);
         $company = Company::current();
@@ -166,10 +173,31 @@ final class QuotePdf
             ...self::common($company),
             ...self::invoiceGrouped($invoice),
             'invoice' => $invoice,
-            'tracking' => $tracking && $invoice->status->value !== 'cancelled' ? self::invoiceTracking($invoice) : null,
+            'tracking' => $tracking && ! $withoutTotal && $invoice->status->value !== 'cancelled' ? self::invoiceTracking($invoice) : null,
+            'withoutTotal' => $withoutTotal,
+            'proposals' => $proposal ? self::invoiceProposals($invoice) : [],
             'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
             'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
         ])->setPaper('a4'));
+    }
+
+    /**
+     * Propositions techniques jointes à une facture : celle du devis facturé, ou celle de chaque devis
+     * d'un devis groupé ; seules celles qui ont un contenu (texte ou équipements) sont gardées.
+     *
+     * @return list<array{quote: Quote, sections: \Illuminate\Support\Collection, photos: array<int, string>, options: array}>
+     */
+    public static function invoiceProposals(Invoice $invoice): array
+    {
+        $quote = $invoice->quote_id ? Quote::query()->find($invoice->quote_id) : null;
+        if (! $quote) {
+            return [];
+        }
+        $quotes = $quote->isGrouped() ? $quote->groupedQuotes()->get()->map(fn (Quote $q) => Quote::query()->findOrFail($q->id)) : collect([$quote]);
+
+        return $quotes->map(fn (Quote $q) => self::proposalData($q))
+            ->filter(fn (array $p) => $p['sections']->isNotEmpty())
+            ->values()->all();
     }
 
     /**
