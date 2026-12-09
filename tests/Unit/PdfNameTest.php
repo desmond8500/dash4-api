@@ -15,3 +15,11 @@ it('raccourcit un objet trop long', function () {
 
     expect(mb_strlen($name))->toBeLessThan(110)->and($name)->toContain('…')->toEndWith(' - DEV-1.pdf');
 });
+
+it('nomme un rapport « Date - Type de rapport - Nom du projet »', function () {
+    $date = new DateTimeImmutable('2026-12-09');
+
+    expect(PdfName::report($date, 'PV de réception', 'Résidence Les Almadies'))->toBe('2026-12-09 - PV de réception - Résidence Les Almadies.pdf')
+        ->and(PdfName::report($date, 'DOE', null, '', 'Chantier A/B'))->toBe('2026-12-09 - DOE - Chantier A B.pdf')
+        ->and(PdfName::report(null, 'CV', 'Awa Ndiaye'))->toBe(now()->format('Y-m-d').' - CV - Awa Ndiaye.pdf');
+});

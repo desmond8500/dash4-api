@@ -175,7 +175,7 @@ class CvController extends Controller
     {
         $this->authorize('view', $cv);
         $pdf = QuotePdf::cv($cv);
-        $name = 'CV — '.mb_substr($cv->fullname ?: $cv->name, 0, 80).'.pdf';
+        $name = \App\Support\PdfName::report(null, 'CV', $cv->fullname, $cv->name);
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }

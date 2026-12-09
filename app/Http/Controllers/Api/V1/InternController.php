@@ -148,7 +148,7 @@ class InternController extends Controller
             'evaluation' => [QuotePdf::internEvaluation($intern), "Fiche d'évaluation de stage"],
             default => [QuotePdf::internReport($intern), 'Rapport de stage'],
         };
-        $name = $title.' — '.$intern->fullName().'.pdf';
+        $name = \App\Support\PdfName::report(null, $title, $intern->fullName());
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }

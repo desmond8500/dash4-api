@@ -2,11 +2,13 @@
 
 namespace App\Support;
 
+use App\Enums\JournalType;
 use App\Models\Contract;
 use App\Models\CreditNote;
 use App\Models\DeliveryNote;
 use App\Models\Invoice;
 use App\Models\Journal;
+use App\Models\Plan;
 use App\Models\Project;
 use App\Models\Purchase;
 use App\Models\Quote;
@@ -14,10 +16,11 @@ use App\Models\ReceptionReport;
 use App\Models\Sheet;
 
 /**
- * Noms des fichiers PDF : « Client - Objet - Référence.pdf », sans les morceaux vides.
- * Le type de document passe devant quand plusieurs PDF partagent la même référence
- * (« Proposition technique - … », « Quantitatif - … ») ou quand le document n'a pas de numéro (rapport, PV…).
- * Les caractères interdits dans un nom de fichier sont retirés ; l'objet est raccourci au besoin.
+ * Noms des fichiers PDF : « Date - Type de document - Nom du projet.pdf », sans les morceaux vides.
+ * - Date AAAA-MM-JJ du document (émission, livraison, rapport…), sinon du jour : les fichiers se classent dans l'ordre.
+ * - Type : Devis, Facture, Rapport de maintenance, PV de réception… avec ses précisions (« Devis sans total »).
+ * - Nom du projet ; sans projet, l'objet du document (puis le client ou la personne) en tient lieu.
+ * Les caractères interdits dans un nom de fichier sont retirés ; chaque morceau est raccourci au besoin.
  */
 final class PdfName
 {
@@ -31,60 +34,102 @@ final class PdfName
         return (implode(' - ', $clean) ?: 'Document').'.'.$extension;
     }
 
+    /** « Date - Type - Projet » ; `$project` : le premier nom non vide (projet, puis objet, client…). */
+    public static function report(?\DateTimeInterface $date, string $type, ?string ...$project): string
+    {
+        return self::named($date, $type, $project);
+    }
+
+    /** `$type` : Proposition technique, Quantitatif… (Devis par défaut) ; `$suffix` le précise (« sans total », section). */
     public static function quote(Quote $quote, ?string $type = null, ?string $suffix = null, string $extension = 'pdf'): string
     {
-        return self::make([$type, $quote->clientDisplayName(), $quote->title, $quote->number, $suffix], $extension);
+        return self::named($quote->issued_at, self::type($type ?? 'Devis', $suffix),
+            [$quote->project?->name, $quote->title, $quote->clientDisplayName()], $extension);
     }
 
     public static function invoice(Invoice $invoice, ?string $suffix = null): string
     {
-        return self::make([$invoice->client?->name, $invoice->title, $invoice->number ?? 'Brouillon', $suffix]);
+        $type = self::type($invoice->number ? 'Facture' : 'Facture brouillon', $suffix);
+
+        return self::named($invoice->issued_at, $type,
+            [$invoice->project?->name, $invoice->quote?->project?->name, $invoice->title, $invoice->client?->name]);
     }
 
     public static function creditNote(CreditNote $note): string
     {
         $invoice = $note->invoice;
 
-        return self::make([$note->client?->name ?? $invoice?->client?->name, $invoice?->title, $note->number]);
+        return self::named($note->issued_at, 'Avoir',
+            [$invoice?->project?->name, $invoice?->quote?->project?->name, $invoice?->title, $note->client?->name ?? $invoice?->client?->name]);
     }
 
     public static function deliveryNote(DeliveryNote $note): string
     {
-        return self::make([$note->quote?->client?->name, $note->title ?: $note->quote?->title, $note->number]);
+        return self::named($note->delivered_at, $note->type?->label() ?? 'Bordereau',
+            [$note->quote?->project?->name, $note->title, $note->quote?->title, $note->quote?->client?->name]);
     }
 
     public static function contract(Contract $contract): string
     {
-        return self::make([$contract->client?->name, $contract->title, $contract->number]);
+        return self::named($contract->start_date, 'Contrat', [$contract->project?->name, $contract->title, $contract->client?->name]);
     }
 
-    /** Rapport d'intervention : pas de numéro, la date le distingue. */
+    /** Rapport d'intervention : sans projet, le titre du rapport (puis le client) en tient lieu. */
     public static function journal(Journal $journal): string
     {
-        $client = $journal->client?->name ?? $journal->project?->client?->name;
-
-        return self::make(['Rapport', $client, $journal->title, $journal->date?->format('Y-m-d')]);
+        return self::named($journal->date, self::journalType($journal->type),
+            [$journal->project?->name, $journal->title, $journal->client?->name ?? $journal->project?->client?->name]);
     }
 
     public static function receptionReport(ReceptionReport $report): string
     {
-        return self::make(['PV de réception', $report->project?->client?->name ?? $report->client_name, $report->title, $report->date?->format('Y-m-d')]);
+        return self::named($report->date, 'PV de réception', [$report->project?->name, $report->title, $report->client_name]);
     }
 
-    /** Bon de commande : le fournisseur tient la place du client. */
     public static function purchase(Purchase $purchase): string
     {
-        return self::make([$purchase->provider?->name, $purchase->title, $purchase->number]);
+        return self::named($purchase->ordered_at, 'Bon de commande', [$purchase->project?->name, $purchase->title, $purchase->provider?->name]);
     }
 
-    public static function project(Project $project, string $type): string
+    /** Document tiré d'un projet (Résumé, DOE, Badges…) : daté du jour de sa génération. */
+    public static function project(Project $project, string $type, ?\DateTimeInterface $date = null): string
     {
-        return self::make([$type, $project->client?->name, $project->name]);
+        return self::named($date, $type, [$project->name]);
     }
 
     public static function sheet(Sheet $sheet): string
     {
-        return self::make(['Fiche', $sheet->project?->client?->name, $sheet->title]);
+        return self::named($sheet->date, 'Fiche', [$sheet->project?->name, $sheet->title]);
+    }
+
+    public static function plan(Plan $plan): string
+    {
+        return self::named(null, self::type('Plan', $plan->name), [$plan->project?->name]);
+    }
+
+    /** @param  array<int, string|null>  $project */
+    private static function named(?\DateTimeInterface $date, string $type, array $project, string $extension = 'pdf'): string
+    {
+        $name = collect($project)->first(fn ($p) => trim((string) $p) !== '');
+
+        return self::make([($date ?? now())->format('Y-m-d'), $type, $name], $extension);
+    }
+
+    private static function type(string $type, ?string $suffix): string
+    {
+        return trim($type.' '.trim((string) $suffix));
+    }
+
+    private static function journalType(?JournalType $type): string
+    {
+        return match ($type) {
+            JournalType::Installation => "Rapport d'installation",
+            JournalType::Maintenance => 'Rapport de maintenance',
+            JournalType::Repair => 'Rapport de dépannage',
+            JournalType::Visit => 'Rapport de visite technique',
+            JournalType::Other => 'Rapport',
+            default => "Rapport d'intervention",
+        };
     }
 
     private static function clean(?string $value): string

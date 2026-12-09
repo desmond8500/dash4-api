@@ -287,7 +287,7 @@ it('change le client d’un devis et lui donne un nom propre, imprimé sur le PD
 
     $model = Quote::find($quote['id']);
     expect($model->clientDisplayName())->toBe('Kër Immobilier — à l’attention de M. Ndiaye')
-        ->and(\App\Support\PdfName::quote($model))->toContain('Kër Immobilier');
+        ->and(\App\Support\PdfName::quote($model))->toContain(' - Devis - ');
 
     $this->patchJson("/api/v1/quotes/{$quote['id']}", ['client_name' => null])->assertOk();
     expect(Quote::find($quote['id'])->clientDisplayName())->toBe('Groupe Kër');

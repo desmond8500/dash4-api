@@ -198,7 +198,7 @@ class PlanController extends Controller
     {
         $this->authorize('view', $plan);
         $pdf = \App\Support\QuotePdf::plan($plan);
-        $name = "Plan {$plan->name}.pdf";
+        $name = \App\Support\PdfName::plan($plan->loadMissing('project'));
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }

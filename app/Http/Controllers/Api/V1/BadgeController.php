@@ -196,7 +196,10 @@ class BadgeController extends Controller
         abort_if($badges->isEmpty(), 404, 'Badges introuvables.');
         $format = in_array($request->input('format'), ['card', 'a4', 'handover'], true) ? $request->input('format') : 'card';
         $pdf = QuotePdf::badges($badges, $format);
-        $name = ['card' => 'Badges', 'a4' => 'Badges (planches A4)', 'handover' => 'Liste de remise des badges'][$format].'.pdf';
+        // Projet commun à tous les badges, sinon le modèle commun
+        $common = fn (callable $name) => ($names = $badges->map($name)->filter()->unique())->count() === 1 ? $names->first() : null;
+        $name = \App\Support\PdfName::report(null, ['card' => 'Badges', 'a4' => 'Badges (planches A4)', 'handover' => 'Liste de remise des badges'][$format],
+            $common(fn (Badge $b) => $b->project?->name), $common(fn (Badge $b) => $b->template?->name));
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }
@@ -252,7 +255,9 @@ class BadgeController extends Controller
             }
         });
 
-        return $request->boolean('inline') ? $pdf->stream('Badges.pdf') : $pdf->download('Badges — '.mb_substr($project->name, 0, 60).'.pdf');
+        $name = \App\Support\PdfName::project($project, $request->input('layout') === 'sheet' ? 'Badges (planches A4)' : 'Badges');
+
+        return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }
 
     /** @param  array<string, mixed>  $row */

@@ -118,11 +118,30 @@ it('envoie le rapport par e-mail avec son PDF et le garde dans l\'historique', f
     $this->getJson("/api/v1/journals/{$journal['id']}/email-draft")->assertOk()
         ->assertJsonPath('data.subject', "Rapport d'intervention du 19/11/2026 — Maintenance");
     $this->postJson("/api/v1/journals/{$journal['id']}/send", ['to' => ['client@exemple.sn'], 'subject' => 'Rapport', 'message' => 'Bonjour'])
-        ->assertOk()->assertJsonPath('data.emails.0.attachments', ["Rapport - {$client->name} - Maintenance - 2026-11-19.pdf"]);
+        ->assertOk()->assertJsonPath('data.emails.0.attachments', ["2026-11-19 - Rapport d'intervention - Maintenance.pdf"]);
 
     \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => $m->hasTo('client@exemple.sn') && $m->document instanceof Journal);
 
     // Sans droit sur le journal : refusé
     Sanctum::actingAs(userWithRole('technician'));
     $this->postJson("/api/v1/journals/{$journal['id']}/send", ['to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y'])->assertForbidden();
+});
+
+it('nomme le PDF du rapport « Date - Type de rapport - Nom du projet »', function () {
+    $project = \App\Models\Project::factory()->create(['name' => 'Hôtel Teranga']);
+    $journal = Journal::factory()->create(['title' => 'Caméras hall', 'type' => 'maintenance', 'date' => '2026-12-09', 'project_id' => $project->id]);
+
+    expect(\App\Support\PdfName::journal($journal->fresh()))->toBe('2026-12-09 - Rapport de maintenance - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::project($project, 'DOE', new DateTimeImmutable('2026-12-09')))->toBe('2026-12-09 - DOE - Hôtel Teranga.pdf');
+});
+
+it('nomme tous les PDF « Date - Type - Nom du projet », l\'objet tenant lieu de projet', function () {
+    $project = \App\Models\Project::factory()->create(['name' => 'Hôtel Teranga']);
+    $quote = \App\Models\Quote::factory()->create(['title' => 'Vidéosurveillance', 'issued_at' => '2026-12-01', 'project_id' => $project->id]);
+    $alone = \App\Models\Quote::factory()->create(['title' => 'Alarme', 'issued_at' => '2026-12-02', 'project_id' => null]);
+
+    expect(\App\Support\PdfName::quote($quote))->toBe('2026-12-01 - Devis - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::quote($quote, 'Proposition technique'))->toBe('2026-12-01 - Proposition technique - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::quote($quote, null, 'sans total'))->toBe('2026-12-01 - Devis sans total - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::quote($alone))->toBe('2026-12-02 - Devis - Alarme.pdf');
 });

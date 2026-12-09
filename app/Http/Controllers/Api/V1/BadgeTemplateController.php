@@ -203,7 +203,7 @@ class BadgeTemplateController extends Controller
         $badge->setRelation('project', $template->project);
         $badge->setRelation('client', $template->client);
 
-        return QuotePdf::badges(collect([$badge]), 'card')->stream('Aperçu — '.mb_substr($template->name, 0, 60).'.pdf');
+        return QuotePdf::badges(collect([$badge]), 'card')->stream(\App\Support\PdfName::report(null, 'Aperçu de badge', $template->project?->name, $template->name));
     }
 
     private function data(Request $request, bool $creating, ?BadgeTemplate $template = null): array
