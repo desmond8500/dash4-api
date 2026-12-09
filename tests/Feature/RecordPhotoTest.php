@@ -49,3 +49,20 @@ it('montre la photo de l\'article tant que l\'outil n\'a pas la sienne', functio
     $photo = $this->post("/api/v1/tools/{$tool->id}/photo", ['photo' => UploadedFile::fake()->image('outil.jpg')])->assertOk()->json('data');
     expect($photo['image_url'])->toBe($photo['photo_url'])->not->toBeNull();
 });
+
+it('donne une photo au projet pour qui peut le modifier, pas au technicien', function () {
+    Storage::fake('public');
+    $project = \App\Models\Project::factory()->create();
+
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->post("/api/v1/projects/{$project->id}/photo", ['photo' => UploadedFile::fake()->image('chantier.jpg')])->assertForbidden();
+
+    Sanctum::actingAs(userWithRole('manager'));
+    $url = $this->post("/api/v1/projects/{$project->id}/photo", ['photo' => UploadedFile::fake()->image('chantier.jpg')])
+        ->assertOk()->assertJsonPath('data.id', $project->id)->json('data.photo_url');
+    expect($url)->not->toBeNull();
+    Storage::disk('public')->assertExists($project->refresh()->photo_path);
+    $this->getJson("/api/v1/projects/{$project->id}")->assertJsonPath('data.photo_url', $url);
+
+    $this->deleteJson("/api/v1/projects/{$project->id}/photo")->assertOk()->assertJsonPath('data.photo_url', null);
+});

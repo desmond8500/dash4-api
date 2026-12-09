@@ -29,6 +29,7 @@ class ProjectResource extends JsonResource
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
             'logo_url' => $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null,
+            'photo_url' => $this->photo_path ? Storage::disk('public')->url($this->photo_path) : null,
             'is_favorite' => $this->is_favorite,
             'notes_count' => $this->whenCounted('notes'),
             'links_count' => $this->whenCounted('links'),

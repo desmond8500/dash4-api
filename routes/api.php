@@ -264,8 +264,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('flat-rates/{flatRate}', [ContractController::class, 'destroyFlatRate']);
         // Parc automobile
         // Photo principale d'un véhicule ou d'un outil
-        Route::post('{type}/{id}/photo', [\App\Http\Controllers\Api\V1\RecordPhotoController::class, 'store'])->whereIn('type', ['vehicles', 'tools'])->whereNumber('id');
-        Route::delete('{type}/{id}/photo', [\App\Http\Controllers\Api\V1\RecordPhotoController::class, 'destroy'])->whereIn('type', ['vehicles', 'tools'])->whereNumber('id');
+        Route::post('{type}/{id}/photo', [\App\Http\Controllers\Api\V1\RecordPhotoController::class, 'store'])->whereIn('type', ['vehicles', 'tools', 'projects'])->whereNumber('id');
+        Route::delete('{type}/{id}/photo', [\App\Http\Controllers\Api\V1\RecordPhotoController::class, 'destroy'])->whereIn('type', ['vehicles', 'tools', 'projects'])->whereNumber('id');
         // Outillage et prêts
         Route::get('tools/options', [ToolController::class, 'options']);
         Route::get('tool-loans', [ToolController::class, 'loans']);
