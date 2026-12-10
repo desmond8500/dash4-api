@@ -17,9 +17,12 @@ use App\Models\Sheet;
 
 /**
  * Noms des fichiers PDF : « Date - Type de document - Nom du projet.pdf », sans les morceaux vides.
+ * Devis, propositions techniques, factures et rapports y ajoutent leur description (titre du document) :
+ * « Date - Type - Projet - Description.pdf ».
  * - Date AAAA-MM-JJ du document (émission, livraison, rapport…), sinon du jour : les fichiers se classent dans l'ordre.
  * - Type : Devis, Facture, Rapport de maintenance, PV de réception… avec ses précisions (« Devis sans total »).
- * - Nom du projet ; sans projet, l'objet du document (puis le client ou la personne) en tient lieu.
+ * - Nom du projet ; sans projet, le client (ou l'objet, la personne) en tient lieu.
+ * - Description : le titre du document, omise si elle est vide ou répète le type ou le projet.
  * Les caractères interdits dans un nom de fichier sont retirés ; chaque morceau est raccourci au besoin.
  */
 final class PdfName
@@ -44,7 +47,7 @@ final class PdfName
     public static function quote(Quote $quote, ?string $type = null, ?string $suffix = null, string $extension = 'pdf'): string
     {
         return self::named($quote->issued_at, self::type($type ?? 'Devis', $suffix),
-            [$quote->project?->name, $quote->title, $quote->clientDisplayName()], $extension);
+            [$quote->project?->name, $quote->clientDisplayName()], $extension, $quote->title);
     }
 
     public static function invoice(Invoice $invoice, ?string $suffix = null): string
@@ -52,7 +55,7 @@ final class PdfName
         $type = self::type($invoice->number ? 'Facture' : 'Facture brouillon', $suffix);
 
         return self::named($invoice->issued_at, $type,
-            [$invoice->project?->name, $invoice->quote?->project?->name, $invoice->title, $invoice->client?->name]);
+            [$invoice->project?->name, $invoice->quote?->project?->name, $invoice->client?->name], description: $invoice->title);
     }
 
     public static function creditNote(CreditNote $note): string
@@ -74,11 +77,11 @@ final class PdfName
         return self::named($contract->start_date, 'Contrat', [$contract->project?->name, $contract->title, $contract->client?->name]);
     }
 
-    /** Rapport d'intervention : sans projet, le titre du rapport (puis le client) en tient lieu. */
+    /** Rapport d'intervention : sans projet, le client en tient lieu ; le titre du rapport sert de description. */
     public static function journal(Journal $journal): string
     {
         return self::named($journal->date, self::journalType($journal->type),
-            [$journal->project?->name, $journal->title, $journal->client?->name ?? $journal->project?->client?->name]);
+            [$journal->project?->name, $journal->client?->name ?? $journal->project?->client?->name], description: $journal->title);
     }
 
     public static function receptionReport(ReceptionReport $report): string
@@ -108,11 +111,16 @@ final class PdfName
     }
 
     /** @param  array<int, string|null>  $project */
-    private static function named(?\DateTimeInterface $date, string $type, array $project, string $extension = 'pdf'): string
+    private static function named(?\DateTimeInterface $date, string $type, array $project, string $extension = 'pdf', ?string $description = null): string
     {
         $name = collect($project)->first(fn ($p) => trim((string) $p) !== '');
+        // Une description qui répète le type ou le projet (ou le client mis à sa place) n'apporte rien
+        $same = fn (?string $a) => mb_strtolower(self::clean($description)) === mb_strtolower(self::clean($a));
+        if ($same($name) || $same($type)) {
+            $description = null;
+        }
 
-        return self::make([($date ?? now())->format('Y-m-d'), $type, $name], $extension);
+        return self::make([($date ?? now())->format('Y-m-d'), $type, $name, $description], $extension);
     }
 
     private static function type(string $type, ?string $suffix): string

@@ -103,7 +103,7 @@ final class QuoteQuantities
         return [$headers, $rows];
     }
 
-    /** Nom du fichier : « Date - Quantitatif[ Section] - Projet.ext ». */
+    /** Nom du fichier : « Date - Quantitatif[ Section] - Projet - Objet du devis.ext ». */
     public function filename(string $extension = 'pdf'): string
     {
         return PdfName::quote($this->quote->loadMissing('client'), 'Quantitatif', $this->section?->title, $extension);

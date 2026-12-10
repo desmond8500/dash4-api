@@ -278,8 +278,8 @@ it('envoie le devis par e-mail avec le PDF, le passe à « Envoyé » et garde l
         ->assertJsonPath('data.status.value', 'sent')
         ->assertJsonPath('data.emails.0.to', ['client@example.sn'])
         ->assertJsonPath('data.emails.0.attachments', fn ($files) => count($files) === 2
-            && preg_match('/^\d{4}-\d{2}-\d{2} - Devis - Vidéosurveillance\.pdf$/u', $files[0])
-            && preg_match('/^\d{4}-\d{2}-\d{2} - Proposition technique - Vidéosurveillance\.pdf$/u', $files[1]));
+            && preg_match('/^\d{4}-\d{2}-\d{2} - Devis - Hôtel Teranga - Vidéosurveillance\.pdf$/u', $files[0])
+            && preg_match('/^\d{4}-\d{2}-\d{2} - Proposition technique - Hôtel Teranga - Vidéosurveillance\.pdf$/u', $files[1]));
 
     Mail::assertSent(QuoteMail::class, fn (QuoteMail $mail) => $mail->hasTo('client@example.sn')
         && $mail->hasCc('direction@example.sn')
@@ -466,7 +466,7 @@ it('envoie la proposition technique seule, sans changer le statut, avec les cont
         'document' => 'proposal', 'to' => ['awa@archi.sn'], 'subject' => 'Proposition', 'message' => 'Bonjour',
     ])->assertOk()
         ->assertJsonPath('data.status.value', 'draft')
-        ->assertJsonPath('data.emails.0.attachments', fn ($files) => count($files) === 1 && str_ends_with($files[0], ' - Proposition technique - Vidéosurveillance.pdf'));
+        ->assertJsonPath('data.emails.0.attachments', fn ($files) => count($files) === 1 && str_ends_with($files[0], ' - Proposition technique - Hôtel Teranga - Vidéosurveillance.pdf'));
 
     Mail::assertSent(QuoteMail::class, fn (QuoteMail $mail) => $mail->hasTo('awa@archi.sn') && count($mail->attachments()) === 1);
 });

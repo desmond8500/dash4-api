@@ -127,21 +127,31 @@ it('envoie le rapport par e-mail avec son PDF et le garde dans l\'historique', f
     $this->postJson("/api/v1/journals/{$journal['id']}/send", ['to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y'])->assertForbidden();
 });
 
-it('nomme le PDF du rapport « Date - Type de rapport - Nom du projet »', function () {
+it('nomme le PDF du rapport « Date - Type de rapport - Nom du projet - Description »', function () {
     $project = \App\Models\Project::factory()->create(['name' => 'Hôtel Teranga']);
     $journal = Journal::factory()->create(['title' => 'Caméras hall', 'type' => 'maintenance', 'date' => '2026-12-09', 'project_id' => $project->id]);
+    $alone = Journal::factory()->create(['title' => 'Dépannage portail', 'type' => 'repair', 'date' => '2026-12-10', 'project_id' => null,
+        'client_id' => \App\Models\Client::factory()->create(['name' => 'SARL Diop'])->id]);
 
-    expect(\App\Support\PdfName::journal($journal->fresh()))->toBe('2026-12-09 - Rapport de maintenance - Hôtel Teranga.pdf')
+    expect(\App\Support\PdfName::journal($journal->fresh()))->toBe('2026-12-09 - Rapport de maintenance - Hôtel Teranga - Caméras hall.pdf')
+        ->and(\App\Support\PdfName::journal($alone->fresh()))->toBe('2026-12-10 - Rapport de dépannage - SARL Diop - Dépannage portail.pdf')
         ->and(\App\Support\PdfName::project($project, 'DOE', new DateTimeImmutable('2026-12-09')))->toBe('2026-12-09 - DOE - Hôtel Teranga.pdf');
 });
 
-it('nomme tous les PDF « Date - Type - Nom du projet », l\'objet tenant lieu de projet', function () {
+it('nomme devis, propositions et factures « Date - Type - Projet - Description »', function () {
+    $client = \App\Models\Client::factory()->create(['name' => 'SARL Diop']);
     $project = \App\Models\Project::factory()->create(['name' => 'Hôtel Teranga']);
     $quote = \App\Models\Quote::factory()->create(['title' => 'Vidéosurveillance', 'issued_at' => '2026-12-01', 'project_id' => $project->id]);
-    $alone = \App\Models\Quote::factory()->create(['title' => 'Alarme', 'issued_at' => '2026-12-02', 'project_id' => null]);
+    $alone = \App\Models\Quote::factory()->create(['title' => 'Alarme', 'issued_at' => '2026-12-02', 'project_id' => null, 'client_id' => $client->id]);
+    $same = \App\Models\Quote::factory()->create(['title' => 'hôtel teranga', 'issued_at' => '2026-12-03', 'project_id' => $project->id]);
+    $invoice = \App\Models\Invoice::factory()->create(['title' => 'Acompte 50 %', 'issued_at' => '2026-12-04', 'number' => 'FAC-1', 'project_id' => $project->id]);
 
-    expect(\App\Support\PdfName::quote($quote))->toBe('2026-12-01 - Devis - Hôtel Teranga.pdf')
-        ->and(\App\Support\PdfName::quote($quote, 'Proposition technique'))->toBe('2026-12-01 - Proposition technique - Hôtel Teranga.pdf')
-        ->and(\App\Support\PdfName::quote($quote, null, 'sans total'))->toBe('2026-12-01 - Devis sans total - Hôtel Teranga.pdf')
-        ->and(\App\Support\PdfName::quote($alone))->toBe('2026-12-02 - Devis - Alarme.pdf');
+    expect(\App\Support\PdfName::quote($quote))->toBe('2026-12-01 - Devis - Hôtel Teranga - Vidéosurveillance.pdf')
+        ->and(\App\Support\PdfName::quote($quote, 'Proposition technique'))->toBe('2026-12-01 - Proposition technique - Hôtel Teranga - Vidéosurveillance.pdf')
+        ->and(\App\Support\PdfName::quote($quote, null, 'sans total'))->toBe('2026-12-01 - Devis sans total - Hôtel Teranga - Vidéosurveillance.pdf')
+        // Sans projet, le client en tient lieu ; une description qui répète le projet est omise
+        ->and(\App\Support\PdfName::quote($alone->fresh()))->toBe('2026-12-02 - Devis - SARL Diop - Alarme.pdf')
+        ->and(\App\Support\PdfName::quote($same))->toBe('2026-12-03 - Devis - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::invoice($invoice->fresh()))->toBe('2026-12-04 - Facture - Hôtel Teranga - Acompte 50 %.pdf')
+        ->and(\App\Support\PdfName::invoice($invoice->fresh()->fill(['title' => 'Facture'])))->toBe('2026-12-04 - Facture - Hôtel Teranga.pdf');
 });
