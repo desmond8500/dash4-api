@@ -26,6 +26,7 @@ class QuoteLineResource extends JsonResource
                 'designation' => $this->article->designation,
                 'reference' => $this->article->reference,
                 'image_url' => $this->article->image_path ? Storage::disk('public')->url($this->article->image_path) : null,
+                'image_padding' => (int) $this->article->image_padding,
                 'quantity' => $this->article->quantity,
                 'unit' => $this->article->unit,
                 'deleted' => $this->article->trashed(),

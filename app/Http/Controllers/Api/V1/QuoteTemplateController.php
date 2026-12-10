@@ -276,6 +276,7 @@ class QuoteTemplateController extends Controller
                     'designation' => $l->article->designation,
                     'reference' => $l->article->reference,
                     'image_url' => $l->article->image_path ? Storage::disk('public')->url($l->article->image_path) : null,
+                    'image_padding' => (int) $l->article->image_padding,
                     'quantity' => $l->article->quantity,
                     'unit' => $l->article->unit,
                     'deleted' => $l->article->trashed(),

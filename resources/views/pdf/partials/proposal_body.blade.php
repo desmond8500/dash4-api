@@ -62,7 +62,9 @@
                 <tr>
                     <td class="photo">
                         @if ($article && ($photos[$article->id] ?? null))
-                            <img src="{{ $photos[$article->id] }}" alt="">
+                            @php($shrink = 1 - 2 * min(30, max(0, (int) $article->image_padding)) / 100)
+                            {{-- Marge de la photo : l'image rétrécit dans son cadre (34 × 26 mm) --}}
+                            <img src="{{ $photos[$article->id] }}" alt=""@if ($shrink < 1) style="max-width: {{ round(34 * $shrink, 1) }}mm; max-height: {{ round(26 * $shrink, 1) }}mm;"@endif>
                         @else
                             <div class="no-photo">Pas de photo</div>
                         @endif

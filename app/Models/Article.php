@@ -21,7 +21,7 @@ use Spatie\Activitylog\Support\LogOptions;
  */
 #[Fillable([
     'client_uuid', 'designation', 'reference', 'barcode', 'description', 'category', 'unit', 'brand_id', 'provider_id',
-    'unit_cost', 'coefficient', 'foreign_price', 'foreign_currency', 'min_quantity', 'storage_location_id', 'plan_icon_id', 'weight', 'is_active',
+    'unit_cost', 'coefficient', 'foreign_price', 'foreign_currency', 'min_quantity', 'storage_location_id', 'plan_icon_id', 'weight', 'image_padding', 'is_active',
 ])]
 class Article extends Model
 {
@@ -33,6 +33,7 @@ class Article extends Model
         'coefficient' => 1,
         'quantity' => 0,
         'used_quantity' => 0,
+        'image_padding' => 0,
         'is_active' => true,
     ];
 
@@ -47,6 +48,7 @@ class Article extends Model
             'used_quantity' => 'float',
             'min_quantity' => 'float',
             'weight' => 'float',
+            'image_padding' => 'integer',
             'is_active' => 'boolean',
         ];
     }

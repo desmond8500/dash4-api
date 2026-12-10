@@ -270,13 +270,15 @@ class ArticleController extends Controller
             'storage_location_id' => ['sometimes', 'nullable', 'integer', Rule::exists('storage_locations', 'id')->whereNull('deleted_at')],
             'plan_icon_id' => ['sometimes', 'nullable', 'integer', Rule::exists('plan_icons', 'id')->whereNull('deleted_at')],
             'weight' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999'],
+            // Marge autour de la photo, en % de son cadre
+            'image_padding' => ['sometimes', 'integer', 'min:0', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
             'initial_quantity' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999'],
         ], ['barcode.unique' => 'Ce code-barres est déjà celui d\'un autre article.'], [
             'designation' => 'désignation', 'reference' => 'référence', 'barcode' => 'code-barres', 'category' => 'catégorie',
             'brand_id' => 'marque', 'provider_id' => 'fournisseur', 'unit_cost' => 'coût', 'min_quantity' => 'seuil',
             'foreign_price' => 'prix en devise', 'foreign_currency' => 'devise',
-            'storage_location_id' => 'emplacement', 'plan_icon_id' => 'icône de plan', 'weight' => 'poids', 'initial_quantity' => 'quantité de départ',
+            'storage_location_id' => 'emplacement', 'plan_icon_id' => 'icône de plan', 'weight' => 'poids', 'image_padding' => 'marge de la photo', 'initial_quantity' => 'quantité de départ',
         ]);
     }
 

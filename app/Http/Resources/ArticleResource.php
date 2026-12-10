@@ -38,6 +38,8 @@ class ArticleResource extends JsonResource
             'location' => $this->relationLoaded('storageLocation') ? $this->storageLocation?->name : null,
             'weight' => $this->weight,
             'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
+            // Marge autour de la photo, en % de son cadre (0 à 30)
+            'image_padding' => (int) $this->image_padding,
             'is_active' => $this->is_active,
             $this->mergeWhen((bool) $user?->can('prices.view'), fn () => ['unit_price' => $this->unitPrice()]),
             $this->mergeWhen((bool) $user?->can('costs.view'), fn () => [
