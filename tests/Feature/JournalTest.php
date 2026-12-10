@@ -110,7 +110,7 @@ it('garde les photos d\'une section quand on modifie les sections, et les retire
 
 it('envoie le rapport par e-mail avec son PDF et le garde dans l\'historique', function () {
     \Illuminate\Support\Facades\Mail::fake();
-    $client = Client::factory()->create();
+    $client = Client::factory()->create(['name' => 'SARL Diop']);
     $tech = userWithRole('technician');
     Sanctum::actingAs($tech);
     $journal = $this->postJson('/api/v1/journals', ['title' => 'Maintenance', 'date' => '2026-11-19', 'client_id' => $client->id])->json('data');
@@ -118,7 +118,7 @@ it('envoie le rapport par e-mail avec son PDF et le garde dans l\'historique', f
     $this->getJson("/api/v1/journals/{$journal['id']}/email-draft")->assertOk()
         ->assertJsonPath('data.subject', "Rapport d'intervention du 19/11/2026 — Maintenance");
     $this->postJson("/api/v1/journals/{$journal['id']}/send", ['to' => ['client@exemple.sn'], 'subject' => 'Rapport', 'message' => 'Bonjour'])
-        ->assertOk()->assertJsonPath('data.emails.0.attachments', ["2026-11-19 - Rapport d'intervention - Maintenance.pdf"]);
+        ->assertOk()->assertJsonPath('data.emails.0.attachments', ["2026-11-19 - Rapport d'intervention - SARL Diop - Maintenance.pdf"]);
 
     \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => $m->hasTo('client@exemple.sn') && $m->document instanceof Journal);
 
