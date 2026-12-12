@@ -28,6 +28,11 @@ contrôler un envoi mais pas publier (403 sinon). Un jeton ne voit que ses propr
 | POST | `/assets` | Une maquette (multipart `file` + `metadata`, ou JSON `content_base64`) | 10/min par jeton |
 | POST | `/batches` | Une archive ZIP (`file`, `format`, `dry_run`, dry run par défaut) | 10/min par jeton |
 | GET | `/jobs/{job_id}` | État et résultat | 60/min par jeton |
+| GET | `/assets` | Maquettes publiées (filtres `studio`, `platform`, `theme`, `status`, `module`, `q`), URL, nombre d'annotations ouvertes | 60/min |
+| GET | `/assets/{id}` | Une maquette, ses versions précédentes et ses annotations | 60/min |
+| GET | `/annotations` | Annotations (filtres `asset_id`, `kind`, `status`, `studio`, `platform`) | 60/min |
+| POST | `/annotations` | Ajoute une annotation (commit sur `public/annotations.json`) | 10/min |
+| PATCH | `/annotations/{id}` | `status`, `resolution`, `resolved_in_version` | 10/min |
 
 Les POST répondent `202` avec `Location: /api/v1/brand-hub/jobs/<job_id>` et `{"job_id","status","status_url"}`.
 Même clé et même contenu : même travail ; même clé et autre contenu : `409 IDEMPOTENCY_CONFLICT`.
@@ -132,7 +137,34 @@ Exemple :
    en attente, échec des travaux bloqués plus de 30 minutes, nettoyage de `storage/app/brand-hub`.
 5. Netlify doit être relié au dépôt GitHub (déploiement à chaque commit sur `main`).
 
-## 10. Informations à transmettre à ChatGPT
+## 10. Annotations des maquettes
+
+Retour de l'intégration Dash4 vers la conception, pour que les maquettes restent à jour. Fichier public
+`public/annotations.json` du Brand Hub (jamais de données clients), affiché sur le site à côté de chaque maquette.
+
+```json
+{
+  "id": "ann-0001",
+  "asset_id": "040",
+  "scope": {"studio": "mobile-terrain", "platform": "mobile", "screen": "home"},
+  "kind": "deviation",
+  "status": "open",
+  "title": "Bouton « + » central doré",
+  "body": "Dash4 garde le « + » doré validé ; la maquette le montre vert.",
+  "dash4": {"repo": "dash4-mobile", "version": "0.17.0", "commit": "f8de0ea", "page": "/accueil"},
+  "author": "Claude (Dash4)",
+  "created_at": "2026-12-12T22:40:00+00:00"
+}
+```
+
+- `kind` : `implemented` (intégré tel quel), `deviation` (Dash4 diffère : mettre la maquette à jour ou contester),
+  `missing-data` (la maquette montre une donnée que Dash4 n'a pas), `request` (maquette à créer ou à modifier).
+- `status` : `open`, `resolved`, `wont-fix` ; à la résolution : `resolution` (texte) et `resolved_in_version`
+  (version de la maquette qui la règle).
+- `asset_id` vise une maquette ; sans maquette, `scope` (studio, platform, screen, theme) vise un ensemble.
+- Côté Dash4, Claude écrit aussi les annotations directement dans le dépôt du Brand Hub (même format).
+
+## 11. Informations à transmettre à ChatGPT
 
 - URL : `https://api.dash4.yonkou.info/api/v1/brand-hub` (une fois déployé ; vérifier `GET /health`).
 - Authentification : `Authorization: Bearer <jeton d'envoi>`. Le jeton est remis hors du chat (gestionnaire de mots de passe,

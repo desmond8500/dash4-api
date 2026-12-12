@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BankAccountController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\BrandHub\BrandHubController;
+use App\Http\Controllers\Api\V1\BrandHub\BrandHubLibraryController;
 use App\Http\Middleware\AuthenticateBrandHubToken;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ClientLogoController;
@@ -95,6 +96,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('assets', [BrandHubController::class, 'storeAsset'])->middleware('throttle:brand-hub-uploads')->name('assets.store');
             Route::post('batches', [BrandHubController::class, 'storeBatch'])->middleware('throttle:brand-hub-uploads')->name('batches.store');
             Route::get('jobs/{job}', [BrandHubController::class, 'showJob'])->middleware('throttle:brand-hub-reads')->name('jobs.show');
+            // Lecture des maquettes publiées et annotations (retour de l'intégration Dash4)
+            Route::middleware('throttle:brand-hub-reads')->group(function () {
+                Route::get('assets', [BrandHubLibraryController::class, 'index'])->name('assets.index');
+                Route::get('assets/{id}', [BrandHubLibraryController::class, 'show'])->name('assets.show');
+                Route::get('annotations', [BrandHubLibraryController::class, 'annotations'])->name('annotations.index');
+            });
+            Route::post('annotations', [BrandHubLibraryController::class, 'store'])->middleware('throttle:brand-hub-uploads')->name('annotations.store');
+            Route::patch('annotations/{id}', [BrandHubLibraryController::class, 'update'])->middleware('throttle:brand-hub-uploads')->name('annotations.update');
         });
     });
 

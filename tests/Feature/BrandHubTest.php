@@ -452,3 +452,43 @@ it('crée, liste et révoque les jetons en ligne de commande', function () {
     $this->artisan('brand-hub:token', ['action' => 'revoke', 'name' => $token->id])->assertSuccessful();
     expect($token->refresh()->revoked_at)->not->toBeNull();
 });
+
+it('liste les maquettes publiées avec leur URL et leurs annotations ouvertes', function () {
+    $repo = fakeBrandHubGitHub();
+    brandHubUpload($this, $this->token, 'pub', UploadedFile::fake()->createWithContent('032.png', brandHubPng()), brandHubMeta());
+    $auth = ['Authorization' => "Bearer {$this->token}", 'Accept' => 'application/json'];
+
+    $this->postJson('/api/v1/brand-hub/annotations', [
+        'asset_id' => '032', 'kind' => 'deviation', 'title' => 'Police Montserrat dans Dash4',
+        'body' => 'Dash4 utilise Montserrat, la maquette Manrope/Inter.', 'dash4' => ['repo' => 'dash4-web', 'version' => '0.38.0'],
+    ], $auth + ['Idempotency-Key' => 'ann-1'])->assertCreated()->assertJsonPath('annotation.id', 'ann-0001');
+
+    $list = $this->getJson('/api/v1/brand-hub/assets?platform=web', $auth)->assertOk();
+    expect($list->json('count'))->toBe(1)
+        ->and($list->json('assets.0.url'))->toBe('https://tytobrand.netlify.app/assets/dashboard/web/mineral-light/032-v1.png')
+        ->and($list->json('assets.0.annotations_open'))->toBe(1);
+
+    $one = $this->getJson('/api/v1/brand-hub/assets/032', $auth)->assertOk();
+    expect($one->json('annotations.0.author'))->toBe('ChatGPT');
+    $this->getJson('/api/v1/brand-hub/assets/999', $auth)->assertStatus(404)->assertJsonPath('error.code', 'ASSET_NOT_FOUND');
+
+    $annotations = json_decode(brandHubFiles($repo)['public/annotations.json'], true);
+    expect($annotations[0])->toMatchArray(['id' => 'ann-0001', 'asset_id' => '032', 'kind' => 'deviation', 'status' => 'open']);
+});
+
+it('rejoue une annotation sans doublon et la marque réglée', function () {
+    $repo = fakeBrandHubGitHub();
+    $auth = ['Authorization' => "Bearer {$this->token}", 'Accept' => 'application/json'];
+    $payload = ['scope' => ['studio' => 'projects', 'platform' => 'web'], 'kind' => 'missing-data', 'title' => 'Référence PRT-… absente de Dash4'];
+
+    $this->postJson('/api/v1/brand-hub/annotations', $payload, $auth + ['Idempotency-Key' => 'a'])->assertCreated();
+    $this->postJson('/api/v1/brand-hub/annotations', $payload, $auth + ['Idempotency-Key' => 'a'])->assertCreated();
+    expect(json_decode(brandHubFiles($repo)['public/annotations.json'], true))->toHaveCount(1);
+
+    $this->postJson('/api/v1/brand-hub/annotations', ['kind' => 'request', 'title' => 'Sans cible'], $auth + ['Idempotency-Key' => 'b'])
+        ->assertStatus(422)->assertJsonPath('error.code', 'INVALID_ANNOTATION');
+
+    $this->patchJson('/api/v1/brand-hub/annotations/ann-0001', ['status' => 'resolved', 'resolution' => 'Champ retiré de la maquette', 'resolved_in_version' => 2], $auth)
+        ->assertOk()->assertJsonPath('annotation.status', 'resolved');
+    $this->getJson('/api/v1/brand-hub/annotations?status=open', $auth)->assertOk()->assertJsonPath('count', 0);
+});

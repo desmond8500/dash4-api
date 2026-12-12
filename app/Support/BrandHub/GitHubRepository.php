@@ -93,16 +93,49 @@ class GitHubRepository
             }
         }
 
-        $catalogue = [];
-        if (isset($tree['public/catalogue.json'])) {
-            $raw = base64_decode((string) $this->call('GET', 'git/blobs/'.$tree['public/catalogue.json'])->json('content'), false);
-            $catalogue = json_decode((string) $raw, true);
-            if (! is_array($catalogue) || ! array_is_list($catalogue)) {
-                throw BrandHubException::conflict('CATALOGUE_INVALID', 'public/catalogue.json du dépôt n\'est pas une liste JSON valide : publication suspendue.');
+        return ['head' => $head, 'tree_sha' => $treeSha, 'tree' => $tree, 'catalogue' => $this->readList($tree, 'public/catalogue.json')];
+    }
+
+    /** Lit un fichier JSON « liste » de l'arbre (absent → liste vide). */
+    public function readList(array $tree, string $path): array
+    {
+        if (! isset($tree[$path])) {
+            return [];
+        }
+        $raw = base64_decode((string) $this->call('GET', 'git/blobs/'.$tree[$path])->json('content'), false);
+        $list = json_decode((string) $raw, true);
+        if (! is_array($list) || ! array_is_list($list)) {
+            throw BrandHubException::conflict('CATALOGUE_INVALID', "$path du dépôt n'est pas une liste JSON valide : écriture suspendue.");
+        }
+
+        return $list;
+    }
+
+    /**
+     * Met à jour des fichiers texte en un commit, avec relecture si la branche a bougé.
+     * $build reçoit l'état (snapshot) et renvoie [chemin => contenu, …] et un résultat libre.
+     *
+     * @param  callable(array): array{0: array<string, string>, 1: mixed}  $build
+     * @return array{commit: string, result: mixed}
+     */
+    public function updateFiles(callable $build, string $message, int $attempts = 3): array
+    {
+        for ($i = 0; $i < $attempts; $i++) {
+            $snapshot = $this->snapshot();
+            [$files, $result] = $build($snapshot);
+            $expected = [];
+            foreach ($files as $path => $content) {
+                $expected[$path] = $this->createBlob($content);
+            }
+            $commit = $this->commit($snapshot['head'], $snapshot['tree_sha'], $expected, $message);
+            if ($this->moveBranch($commit['commit'])) {
+                $this->verify($commit['commit'], $commit['tree'], $expected);
+
+                return ['commit' => $commit['commit'], 'result' => $result];
             }
         }
 
-        return ['head' => $head, 'tree_sha' => $treeSha, 'tree' => $tree, 'catalogue' => $catalogue];
+        throw BrandHubException::conflict('CONCURRENT_UPDATE', 'La branche a été modifiée pendant l\'écriture ; réessayer.');
     }
 
     /** Envoie un fichier tel quel (octets originaux) et vérifie l'empreinte rendue par GitHub. */
