@@ -52,6 +52,7 @@ class BrandHubController extends Controller
                 default => 'Authorization: Bearer <jeton d\'envoi>',
             },
             'access' => config('brandhub.access'),
+            'shared_key' => strlen((string) config('brandhub.shared_key')) >= 24,
             'formats' => [
                 'assets' => array_keys(FileInspector::TYPES),
                 'asset_encodings' => ['multipart/form-data', 'application/json (content_base64)'],

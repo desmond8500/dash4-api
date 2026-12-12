@@ -511,3 +511,19 @@ it('ouvre les lectures, ou tout, sans jeton en mode développement', function ()
     // Un jeton faux reste refusé, même en accès libre
     $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => 'Bearer faux'])->assertStatus(401);
 });
+
+it('accepte la clé partagée du .env comme jeton', function () {
+    fakeBrandHubGitHub();
+    $key = str_repeat('k', 32);
+
+    $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => "Bearer $key"])->assertStatus(401);
+
+    config(['brandhub.shared_key' => $key]);
+    $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => "Bearer $key"])->assertOk();
+    $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => 'Bearer '.str_repeat('x', 32)])->assertStatus(401);
+    expect($this->getJson('/api/v1/brand-hub/health')->json('shared_key'))->toBeTrue()
+        ->and($this->getJson('/api/v1/brand-hub/health')->getContent())->not->toContain($key);
+
+    config(['brandhub.shared_key' => 'court']);
+    $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => 'Bearer court'])->assertStatus(401);
+});

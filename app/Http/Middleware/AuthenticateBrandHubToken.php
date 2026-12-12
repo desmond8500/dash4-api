@@ -14,7 +14,7 @@ class AuthenticateBrandHubToken
     public function handle(Request $request, Closure $next): Response
     {
         $plain = $request->bearerToken();
-        $token = $plain ? BrandHubToken::findActive($plain) : null;
+        $token = $plain ? (BrandHubToken::findActive($plain) ?? self::sharedKey($plain)) : null;
         if (! $token && ! $plain && self::openFor($request)) {
             $token = BrandHubToken::openAccess();
         }
@@ -27,6 +27,14 @@ class AuthenticateBrandHubToken
         $request->attributes->set('brand_hub_token', $token);
 
         return $next($request);
+    }
+
+    /** Clé partagée du .env (BRAND_HUB_SHARED_KEY), comparée en temps constant ; trop courte, elle est ignorée. */
+    private static function sharedKey(string $plain): ?BrandHubToken
+    {
+        $key = (string) config('brandhub.shared_key');
+
+        return strlen($key) >= 24 && hash_equals($key, $plain) ? BrandHubToken::sharedKey() : null;
     }
 
     /** Mode développement (BRAND_HUB_ACCESS) : lectures, ou tout, sans jeton. */

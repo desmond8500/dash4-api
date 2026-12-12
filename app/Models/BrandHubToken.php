@@ -36,6 +36,15 @@ class BrandHubToken extends Model
         );
     }
 
+    /** Jeton interne de la clé partagée du .env (les travaux de tous ses utilisateurs y sont rattachés). */
+    public static function sharedKey(): self
+    {
+        return static::firstOrCreate(
+            ['token_hash' => str_repeat('1', 64)],
+            ['name' => 'Clé partagée', 'can_publish' => true],
+        );
+    }
+
     public static function findActive(string $plain): ?self
     {
         return static::query()->where('token_hash', hash('sha256', $plain))->whereNull('revoked_at')->first();

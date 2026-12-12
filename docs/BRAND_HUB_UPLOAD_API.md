@@ -22,6 +22,11 @@ sur le site public et annoter). Un jeton faux reste refusé ; les requêtes sans
 « Accès libre (développement) » (mêmes travaux visibles par tous, même limite de 10 envois/min). `/health` indique le mode.
 Remettre `required` avant la mise en service.
 
+Clé partagée : `BRAND_HUB_SHARED_KEY` dans le `.env` (24 caractères au moins, par exemple
+`php -r "echo bin2hex(random_bytes(24));"`), envoyée comme un jeton : `Authorization: Bearer <clé>`. Pratique à partager ;
+pour la changer, modifier le `.env` puis `php artisan config:cache`. Tous ses utilisateurs partagent les mêmes travaux.
+`/health` indique si elle est active (jamais sa valeur).
+
 Jetons : créés sur le serveur avec `php artisan brand-hub:token create "Nom"` (affiché une seule fois, stocké haché en SHA-256),
 listés avec `brand-hub:token list`, révoqués avec `brand-hub:token revoke <numéro>`. Option `--dry-run-only` : le jeton peut
 contrôler un envoi mais pas publier (403 sinon). Un jeton ne voit que ses propres travaux.

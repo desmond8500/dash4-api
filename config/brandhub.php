@@ -18,6 +18,9 @@ return [
     */
     'access' => env('BRAND_HUB_ACCESS', 'required'),
 
+    // Clé partagée (24 caractères au moins), acceptée comme jeton : Authorization: Bearer <clé>. Vide = désactivée.
+    'shared_key' => env('BRAND_HUB_SHARED_KEY'),
+
     'github' => [
         // Jeton « fine-grained » limité au dépôt du Brand Hub, droit Contents: Read and write
         'token' => env('BRAND_HUB_GITHUB_TOKEN'),
