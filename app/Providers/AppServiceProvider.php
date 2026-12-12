@@ -103,6 +103,17 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)
             ->by(strtolower((string) $request->input('email')).'|'.$request->ip()));
 
+        // Brand Hub : envois limités par jeton (contrat : 10/min), suivi des travaux plus large (sondage toutes les 3 à 5 s)
+        $brandHubLimited = fn (Request $request, array $headers) => (new \App\Support\BrandHub\BrandHubException(
+            429, 'RATE_LIMITED', 'Trop de requêtes : réessayer après le délai indiqué.', [], (int) ($headers['Retry-After'] ?? 60),
+        ))->render()->withHeaders($headers);
+        RateLimiter::for('brand-hub-uploads', fn (Request $request) => Limit::perMinute((int) config('brandhub.limits.requests_per_minute'))
+            ->by('brand-hub:'.($request->attributes->get('brand_hub_token')?->id ?? $request->ip()))
+            ->response($brandHubLimited));
+        RateLimiter::for('brand-hub-reads', fn (Request $request) => Limit::perMinute(60)
+            ->by('brand-hub-reads:'.($request->attributes->get('brand_hub_token')?->id ?? $request->ip()))
+            ->response($brandHubLimited));
+
         // API : 120 requêtes par minute par utilisateur (ou par IP sans connexion)
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
             ->by($request->user()?->id ?: $request->ip()));

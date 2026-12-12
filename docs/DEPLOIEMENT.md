@@ -76,6 +76,10 @@ Vérifier : `https://api.dash4.yonkou.info/api/v1/health` doit répondre `{"stat
   - *Avancé > Services* : commande `php /home/smi/www/projets/dash4-api/artisan queue:work --sleep=3 --tries=3 --max-time=3600` (relancée automatiquement par alwaysdata) ;
   - ou une tâche planifiée toutes les minutes : `cd /home/smi/www/projets/dash4-api && php artisan queue:work --stop-when-empty`.
 
+- **TYTO Brand Hub** (envoi des maquettes) : réglages `BRAND_HUB_*` du `.env`, limites PHP d'envoi et jetons
+  (`php artisan brand-hub:token create "Nom"`) — voir `docs/BRAND_HUB_UPLOAD_API.md`, § 9. La reprise des envois
+  passe par la tâche planifiée ci-dessus (`brand-hub:process` chaque minute).
+
 ## 5. Mettre à jour l'API (à chaque nouvelle version)
 
 En SSH sur alwaysdata :

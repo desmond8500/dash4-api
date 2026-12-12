@@ -1,0 +1,42 @@
+<?php
+
+/*
+| TYTO Brand Hub — API d'envoi des maquettes (contrat « Upload API v1 », docs/BRAND_HUB_UPLOAD_API.md).
+| Les maquettes reçues sont publiées dans le dépôt GitHub du Brand Hub (site Netlify).
+| Les secrets (jeton GitHub, jeton Netlify) restent dans le .env du serveur : jamais dans le dépôt ni dans une réponse.
+*/
+
+return [
+    'version' => '1.0.0',
+
+    'github' => [
+        // Jeton « fine-grained » limité au dépôt du Brand Hub, droit Contents: Read and write
+        'token' => env('BRAND_HUB_GITHUB_TOKEN'),
+        'repository' => env('BRAND_HUB_REPOSITORY', 'desmond8500/tytobrandhub'),
+        'branch' => env('BRAND_HUB_BRANCH', 'main'),
+        'api_url' => env('BRAND_HUB_GITHUB_API', 'https://api.github.com'),
+        'committer_name' => env('BRAND_HUB_COMMITTER_NAME', 'TYTO Brand Hub'),
+        'committer_email' => env('BRAND_HUB_COMMITTER_EMAIL', 'brandhub@yonkou.info'),
+    ],
+
+    // Site public, pour les URL renvoyées et la vérification du déploiement
+    'public_url' => rtrim((string) env('BRAND_HUB_PUBLIC_URL', 'https://tytobrand.netlify.app'), '/'),
+
+    // Facultatif : suivi du déploiement par l'API Netlify (sinon : contrôle des fichiers publiés)
+    'netlify' => [
+        'token' => env('BRAND_HUB_NETLIFY_TOKEN'),
+        'site_id' => env('BRAND_HUB_NETLIFY_SITE_ID'),
+    ],
+
+    // Limites du contrat ; /health renvoie les limites effectives (bornées par la configuration PHP)
+    'limits' => [
+        'image_bytes' => 20 * 1024 * 1024,
+        'zip_bytes' => 100 * 1024 * 1024,
+        'unzipped_bytes' => 300 * 1024 * 1024,
+        'zip_entries' => 200,
+        'requests_per_minute' => 10,
+    ],
+
+    // Dossier de travail temporaire (supprimé après traitement)
+    'work_dir' => storage_path('app/brand-hub'),
+];

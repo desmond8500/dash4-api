@@ -39,3 +39,6 @@ Schedule::command('invoices:remind')->dailyAt('08:30')->withoutOverlapping();
 
 // Badges dont la date de validité est passée : « expiré », chaque matin à 6 h 40.
 Schedule::command('badges:expire')->dailyAt('06:40');
+
+// Brand Hub : reprise des envois de maquettes en attente, nettoyage des fichiers temporaires — chaque minute.
+Schedule::command('brand-hub:process')->everyMinute()->withoutOverlapping();

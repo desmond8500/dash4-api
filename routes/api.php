@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\AssigneeController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BankAccountController;
 use App\Http\Controllers\Api\V1\BrandController;
+use App\Http\Controllers\Api\V1\BrandHub\BrandHubController;
+use App\Http\Middleware\AuthenticateBrandHubToken;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ClientLogoController;
 use App\Http\Controllers\Api\V1\ClientRequestController;
@@ -85,6 +87,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         'app' => config('app.name'),
         'time' => now()->toIso8601String(),
     ]))->name('health');
+
+    // TYTO Brand Hub — envoi des maquettes (jeton d'envoi dédié, pas de compte Dash4) : docs/BRAND_HUB_UPLOAD_API.md
+    Route::prefix('brand-hub')->name('brand-hub.')->group(function () {
+        Route::get('health', [BrandHubController::class, 'health'])->name('health');
+        Route::middleware(AuthenticateBrandHubToken::class)->group(function () {
+            Route::post('assets', [BrandHubController::class, 'storeAsset'])->middleware('throttle:brand-hub-uploads')->name('assets.store');
+            Route::post('batches', [BrandHubController::class, 'storeBatch'])->middleware('throttle:brand-hub-uploads')->name('batches.store');
+            Route::get('jobs/{job}', [BrandHubController::class, 'showJob'])->middleware('throttle:brand-hub-reads')->name('jobs.show');
+        });
+    });
 
     Route::post('auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:login')

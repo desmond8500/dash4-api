@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+/** Jeton d'envoi de maquettes au Brand Hub : seul son empreinte SHA-256 est conservée. */
+class BrandHubToken extends Model
+{
+    protected $fillable = ['name', 'token_hash', 'can_publish', 'last_used_at', 'revoked_at'];
+
+    protected $hidden = ['token_hash'];
+
+    protected function casts(): array
+    {
+        return ['can_publish' => 'boolean', 'last_used_at' => 'datetime', 'revoked_at' => 'datetime'];
+    }
+
+    /** Crée un jeton et renvoie [modèle, jeton en clair] ; le jeton en clair n'est affiché qu'une fois. */
+    public static function issue(string $name, bool $canPublish = true): array
+    {
+        $plain = 'tyto_'.Str::random(48);
+        $token = static::create(['name' => $name, 'token_hash' => hash('sha256', $plain), 'can_publish' => $canPublish]);
+
+        return [$token, $plain];
+    }
+
+    public static function findActive(string $plain): ?self
+    {
+        return static::query()->where('token_hash', hash('sha256', $plain))->whereNull('revoked_at')->first();
+    }
+
+    public function jobs(): HasMany
+    {
+        return $this->hasMany(BrandHubJob::class);
+    }
+}
