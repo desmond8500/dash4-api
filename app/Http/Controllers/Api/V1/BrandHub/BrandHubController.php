@@ -46,7 +46,12 @@ class BrandHubController extends Controller
                 'public_url' => config('brandhub.public_url'),
                 'deployment_tracking' => filled(config('brandhub.netlify.token')) ? 'netlify' : 'public-files',
             ],
-            'authentication' => 'Authorization: Bearer <jeton d\'envoi>',
+            'authentication' => match (config('brandhub.access')) {
+                'open' => 'aucune (accès libre de développement) ; un jeton Bearer reste accepté',
+                'read' => 'lectures libres ; envois et annotations : Authorization: Bearer <jeton d\'envoi>',
+                default => 'Authorization: Bearer <jeton d\'envoi>',
+            },
+            'access' => config('brandhub.access'),
             'formats' => [
                 'assets' => array_keys(FileInspector::TYPES),
                 'asset_encodings' => ['multipart/form-data', 'application/json (content_base64)'],

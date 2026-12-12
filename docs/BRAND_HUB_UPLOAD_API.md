@@ -16,6 +16,12 @@ déployé par Netlify sur `https://tytobrand.netlify.app/`.
 | Idempotence | `Idempotency-Key` obligatoire sur les POST (1 à 128 caractères imprimables) |
 | Réponses | JSON UTF-8 ; erreurs `{"error":{"code","message","details"}}` |
 
+Accès libre pendant le développement : `BRAND_HUB_ACCESS` dans le `.env` — `required` (défaut : jeton partout),
+`read` (lectures sans jeton, envois et annotations avec jeton), `open` (tout sans jeton ; n'importe qui peut alors publier
+sur le site public et annoter). Un jeton faux reste refusé ; les requêtes sans jeton partagent le jeton interne
+« Accès libre (développement) » (mêmes travaux visibles par tous, même limite de 10 envois/min). `/health` indique le mode.
+Remettre `required` avant la mise en service.
+
 Jetons : créés sur le serveur avec `php artisan brand-hub:token create "Nom"` (affiché une seule fois, stocké haché en SHA-256),
 listés avec `brand-hub:token list`, révoqués avec `brand-hub:token revoke <numéro>`. Option `--dry-run-only` : le jeton peut
 contrôler un envoi mais pas publier (403 sinon). Un jeton ne voit que ses propres travaux.

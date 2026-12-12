@@ -9,6 +9,15 @@
 return [
     'version' => '1.0.0',
 
+    /*
+    | Accès sans jeton, pour le développement :
+    |  - required : jeton d'envoi obligatoire partout (par défaut, production) ;
+    |  - read     : lectures (maquettes, annotations, travaux) sans jeton, écritures avec jeton ;
+    |  - open     : tout sans jeton (envois, publications, annotations) — n'importe qui peut alors publier sur le site public.
+    | Un jeton valide reste accepté dans tous les modes.
+    */
+    'access' => env('BRAND_HUB_ACCESS', 'required'),
+
     'github' => [
         // Jeton « fine-grained » limité au dépôt du Brand Hub, droit Contents: Read and write
         'token' => env('BRAND_HUB_GITHUB_TOKEN'),

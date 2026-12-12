@@ -492,3 +492,22 @@ it('rejoue une annotation sans doublon et la marque réglée', function () {
         ->assertOk()->assertJsonPath('annotation.status', 'resolved');
     $this->getJson('/api/v1/brand-hub/annotations?status=open', $auth)->assertOk()->assertJsonPath('count', 0);
 });
+
+it('ouvre les lectures, ou tout, sans jeton en mode développement', function () {
+    $repo = fakeBrandHubGitHub();
+
+    config(['brandhub.access' => 'read']);
+    $this->getJson('/api/v1/brand-hub/assets')->assertOk();
+    $this->postJson('/api/v1/brand-hub/annotations', ['asset_id' => '032', 'kind' => 'request', 'title' => 'x'], ['Idempotency-Key' => 'r'])
+        ->assertStatus(401);
+
+    config(['brandhub.access' => 'open']);
+    $response = $this->post('/api/v1/brand-hub/assets', ['file' => UploadedFile::fake()->createWithContent('032.png', brandHubPng()), 'metadata' => json_encode(brandHubMeta())], ['Idempotency-Key' => 'libre', 'Accept' => 'application/json']);
+    $response->assertStatus(202);
+    expect(BrandHubJob::find($response->json('job_id'))->token->name)->toBe('Accès libre (développement)')
+        ->and(count($repo['commits']))->toBe(2);
+    $this->getJson('/api/v1/brand-hub/health')->assertJsonPath('access', 'open');
+
+    // Un jeton faux reste refusé, même en accès libre
+    $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => 'Bearer faux'])->assertStatus(401);
+});

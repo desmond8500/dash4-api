@@ -27,6 +27,15 @@ class BrandHubToken extends Model
         return [$token, $plain];
     }
 
+    /** Jeton interne de l'accès libre (développement) : jamais utilisable comme jeton, il n'a pas d'équivalent en clair. */
+    public static function openAccess(): self
+    {
+        return static::firstOrCreate(
+            ['token_hash' => str_repeat('0', 64)],
+            ['name' => 'Accès libre (développement)', 'can_publish' => true],
+        );
+    }
+
     public static function findActive(string $plain): ?self
     {
         return static::query()->where('token_hash', hash('sha256', $plain))->whereNull('revoked_at')->first();

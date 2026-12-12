@@ -15,6 +15,9 @@ class AuthenticateBrandHubToken
     {
         $plain = $request->bearerToken();
         $token = $plain ? BrandHubToken::findActive($plain) : null;
+        if (! $token && ! $plain && self::openFor($request)) {
+            $token = BrandHubToken::openAccess();
+        }
         if (! $token) {
             throw new BrandHubException(401, 'UNAUTHENTICATED', 'Jeton d\'envoi absent, invalide ou révoqué.');
         }
@@ -24,5 +27,15 @@ class AuthenticateBrandHubToken
         $request->attributes->set('brand_hub_token', $token);
 
         return $next($request);
+    }
+
+    /** Mode développement (BRAND_HUB_ACCESS) : lectures, ou tout, sans jeton. */
+    public static function openFor(Request $request): bool
+    {
+        return match (config('brandhub.access')) {
+            'open' => true,
+            'read' => $request->isMethodSafe(),
+            default => false,
+        };
     }
 }
