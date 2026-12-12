@@ -45,6 +45,15 @@ class BrandHubToken extends Model
         );
     }
 
+    /** Jeton interne de l'adresse secrète du serveur MCP (BRAND_HUB_MCP_KEY). */
+    public static function mcpKey(): self
+    {
+        return static::firstOrCreate(
+            ['token_hash' => str_repeat('2', 64)],
+            ['name' => 'Connecteur MCP', 'can_publish' => true],
+        );
+    }
+
     public static function findActive(string $plain): ?self
     {
         return static::query()->where('token_hash', hash('sha256', $plain))->whereNull('revoked_at')->first();

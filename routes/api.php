@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\BankAccountController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\BrandHub\BrandHubController;
 use App\Http\Controllers\Api\V1\BrandHub\BrandHubLibraryController;
+use App\Http\Controllers\Api\V1\BrandHub\BrandHubMcpController;
 use App\Http\Middleware\AuthenticateBrandHubToken;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ClientLogoController;
@@ -92,6 +93,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // TYTO Brand Hub — envoi des maquettes (jeton d'envoi dédié, pas de compte Dash4) : docs/BRAND_HUB_UPLOAD_API.md
     Route::prefix('brand-hub')->name('brand-hub.')->group(function () {
         Route::get('health', [BrandHubController::class, 'health'])->name('health');
+        // Serveur MCP (ChatGPT, Claude…) : authentification gérée par le contrôleur (adresse secrète, jeton ou accès libre)
+        Route::post('mcp/{key?}', [BrandHubMcpController::class, 'handle'])->middleware('throttle:brand-hub-mcp')->name('mcp');
+        Route::match(['get', 'delete'], 'mcp/{key?}', [BrandHubMcpController::class, 'notAllowed']);
         Route::middleware(AuthenticateBrandHubToken::class)->group(function () {
             Route::post('assets', [BrandHubController::class, 'storeAsset'])->middleware('throttle:brand-hub-uploads')->name('assets.store');
             Route::post('batches', [BrandHubController::class, 'storeBatch'])->middleware('throttle:brand-hub-uploads')->name('batches.store');

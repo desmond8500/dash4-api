@@ -527,3 +527,79 @@ it('accepte la clé partagée du .env comme jeton', function () {
     config(['brandhub.shared_key' => 'court']);
     $this->getJson('/api/v1/brand-hub/assets', ['Authorization' => 'Bearer court'])->assertStatus(401);
 });
+
+/** Appel JSON-RPC au serveur MCP. */
+function brandHubMcp($test, string $method, array $params = [], string $url = '/api/v1/brand-hub/mcp', array $headers = [], int|string|null $id = 1)
+{
+    $message = ['jsonrpc' => '2.0', 'method' => $method, 'params' => $params] + ($id === null ? [] : ['id' => $id]);
+
+    return $test->postJson($url, $message, $headers);
+}
+
+it('sert le protocole MCP par l\'adresse secrète : initialisation, outils, lecture', function () {
+    fakeBrandHubGitHub();
+    $key = str_repeat('m', 40);
+    config(['brandhub.mcp_path_key' => $key]);
+    $url = "/api/v1/brand-hub/mcp/$key";
+
+    $init = brandHubMcp($this, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 'chatgpt', 'version' => '1']], $url)->assertOk();
+    expect($init->json('result.protocolVersion'))->toBe('2025-06-18')
+        ->and($init->json('result.serverInfo.name'))->toBe('tyto-brand-hub')
+        ->and($init->json('result.capabilities.tools'))->toBe(['listChanged' => false]);
+
+    brandHubMcp($this, 'notifications/initialized', [], $url, id: null)->assertStatus(202);
+
+    $tools = brandHubMcp($this, 'tools/list', [], $url)->assertOk();
+    expect(collect($tools->json('result.tools'))->pluck('name')->all())
+        ->toBe(['list_mockups', 'get_mockup', 'list_annotations', 'add_annotation', 'update_annotation', 'upload_mockup', 'get_publication']);
+
+    $list = brandHubMcp($this, 'tools/call', ['name' => 'list_mockups', 'arguments' => []], $url)->assertOk();
+    expect($list->json('result.isError'))->toBeFalse()->and($list->json('result.structuredContent.count'))->toBe(0);
+
+    brandHubMcp($this, 'tools/call', ['name' => 'inconnu', 'arguments' => []], $url)->assertJsonPath('error.code', -32602);
+    brandHubMcp($this, 'tools/list', [], '/api/v1/brand-hub/mcp/'.str_repeat('x', 40))->assertStatus(401);
+    $this->get($url)->assertStatus(405);
+});
+
+it('publie une maquette et annote par les outils MCP', function () {
+    $repo = fakeBrandHubGitHub();
+    $key = str_repeat('m', 40);
+    config(['brandhub.mcp_path_key' => $key]);
+    $url = "/api/v1/brand-hub/mcp/$key";
+    $png = brandHubPng();
+    $args = ['metadata' => brandHubMeta(), 'filename' => '032.png', 'content_base64' => base64_encode($png)];
+
+    $dry = brandHubMcp($this, 'tools/call', ['name' => 'upload_mockup', 'arguments' => $args], $url)->assertOk();
+    expect($dry->json('result.structuredContent.status'))->toBe('dry_run_complete')->and(count($repo['commits']))->toBe(1);
+
+    $published = brandHubMcp($this, 'tools/call', ['name' => 'upload_mockup', 'arguments' => $args + ['dry_run' => false]], $url)->assertOk();
+    expect($published->json('result.structuredContent.status'))->toBe('published')
+        ->and(brandHubFiles($repo)['public/assets/dashboard/web/mineral-light/032-v1.png'])->toBe($png);
+
+    $bad = brandHubMcp($this, 'tools/call', ['name' => 'upload_mockup', 'arguments' => ['metadata' => brandHubMeta(['status' => 'validé']), 'filename' => '032.png', 'content_base64' => base64_encode($png)]], $url);
+    expect($bad->json('result.isError'))->toBeTrue()->and($bad->json('result.content.0.text'))->toContain('INVALID_METADATA');
+
+    $note = brandHubMcp($this, 'tools/call', ['name' => 'add_annotation', 'arguments' => ['asset_id' => '032', 'kind' => 'request', 'title' => 'Ajouter le thème Dark']], $url)->assertOk();
+    expect($note->json('result.structuredContent.annotation.id'))->toBe('ann-0001')
+        ->and($note->json('result.structuredContent.annotation.author'))->toBe('Connecteur MCP');
+
+    brandHubMcp($this, 'tools/call', ['name' => 'update_annotation', 'arguments' => ['id' => 'ann-0001', 'status' => 'resolved']], $url)
+        ->assertJsonPath('result.structuredContent.annotation.status', 'resolved');
+
+    $mockup = brandHubMcp($this, 'tools/call', ['name' => 'get_mockup', 'arguments' => ['id' => '032', 'include_image' => true]], $url)->assertOk();
+    expect($mockup->json('result.content.1.type'))->toBe('image')
+        ->and(base64_decode($mockup->json('result.content.1.data')))->toBe($png);
+});
+
+it('refuse le MCP sans clé, ouvre la lecture seule en mode read', function () {
+    fakeBrandHubGitHub();
+
+    brandHubMcp($this, 'tools/list')->assertStatus(401);
+
+    config(['brandhub.access' => 'read']);
+    brandHubMcp($this, 'tools/call', ['name' => 'list_annotations', 'arguments' => []])->assertJsonPath('result.isError', false);
+    $write = brandHubMcp($this, 'tools/call', ['name' => 'add_annotation', 'arguments' => ['asset_id' => '032', 'kind' => 'request', 'title' => 'x']]);
+    expect($write->json('result.isError'))->toBeTrue()->and($write->json('result.content.0.text'))->toContain('UNAUTHENTICATED');
+
+    brandHubMcp($this, 'tools/list', [], '/api/v1/brand-hub/mcp', ['Authorization' => 'Bearer faux'])->assertStatus(401);
+});

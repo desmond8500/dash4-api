@@ -175,7 +175,32 @@ Retour de l'intégration Dash4 vers la conception, pour que les maquettes resten
 - `asset_id` vise une maquette ; sans maquette, `scope` (studio, platform, screen, theme) vise un ensemble.
 - Côté Dash4, Claude écrit aussi les annotations directement dans le dépôt du Brand Hub (même format).
 
-## 11. Informations à transmettre à ChatGPT
+## 11. Serveur MCP (ChatGPT, Claude…)
+
+Point d'entrée MCP, transport « Streamable HTTP » sans état (POST JSON-RPC, réponse JSON, pas de flux SSE) :
+`https://api.dash4.yonkou.info/api/v1/brand-hub/mcp`.
+
+Outils : `list_mockups`, `get_mockup` (image jointe avec `include_image`), `list_annotations` (lecture) ;
+`add_annotation`, `update_annotation`, `upload_mockup` (dry run par défaut ; fichier en `content_base64` ou `file_url`),
+`get_publication` (suivi). Les outils passent par les mêmes contrôles que l'API (types, SVG/PDF actifs, idempotence, 10 écritures/min).
+
+Connexion :
+- **Adresse secrète** (ChatGPT, qui n'accepte qu'OAuth ou « sans authentification ») :
+  `BRAND_HUB_MCP_KEY` dans le `.env` (32 caractères au moins, ex. `php -r "echo bin2hex(random_bytes(24));"`),
+  puis dans ChatGPT l'adresse `https://api.dash4.yonkou.info/api/v1/brand-hub/mcp/<clé>` en mode « No authentication ».
+  La clé fait partie de l'adresse : la traiter comme un mot de passe (elle peut apparaître dans les journaux du serveur web) ;
+  pour la changer, modifier le `.env` et refaire `php artisan config:cache`.
+- **Jeton Bearer** (jeton d'envoi ou clé partagée) sur `/mcp`, pour les clients qui envoient un en-tête.
+- **Accès libre** : `BRAND_HUB_ACCESS=open` (tout) ou `read` (outils de lecture seulement).
+
+`file_url` n'accepte que des adresses HTTPS des hôtes de `BRAND_HUB_FETCH_HOSTS`
+(défaut `oaiusercontent.com,openai.com`), sans redirection, 20 Mio au plus.
+
+Dans ChatGPT : Réglages → Applications/Connecteurs → Avancé → Mode développeur, puis créer une application avec l'adresse
+secrète. Selon l'offre ChatGPT, un connecteur personnel peut être limité à la lecture ; les écritures (envoi, annotations)
+demandent une offre qui autorise les actions d'écriture.
+
+## 12. Informations à transmettre à ChatGPT
 
 - URL : `https://api.dash4.yonkou.info/api/v1/brand-hub` (une fois déployé ; vérifier `GET /health`).
 - Authentification : `Authorization: Bearer <jeton d'envoi>`. Le jeton est remis hors du chat (gestionnaire de mots de passe,

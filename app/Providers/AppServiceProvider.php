@@ -114,6 +114,8 @@ class AppServiceProvider extends ServiceProvider
             ->by('brand-hub-reads:'.($request->attributes->get('brand_hub_token')?->id ?? $request->ip()))
             ->response($brandHubLimited));
 
+        RateLimiter::for('brand-hub-mcp', fn (Request $request) => Limit::perMinute(120)->by('brand-hub-mcp:'.$request->ip()));
+
         // API : 120 requêtes par minute par utilisateur (ou par IP sans connexion)
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
             ->by($request->user()?->id ?: $request->ip()));

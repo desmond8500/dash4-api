@@ -21,6 +21,13 @@ return [
     // Clé partagée (24 caractères au moins), acceptée comme jeton : Authorization: Bearer <clé>. Vide = désactivée.
     'shared_key' => env('BRAND_HUB_SHARED_KEY'),
 
+    // Serveur MCP : adresse secrète …/brand-hub/mcp/<clé> pour les clients sans en-tête d'authentification (ChatGPT).
+    // 32 caractères au moins ; vide = adresse secrète désactivée (le jeton Bearer et BRAND_HUB_ACCESS restent possibles).
+    'mcp_path_key' => env('BRAND_HUB_MCP_KEY'),
+
+    // Hôtes autorisés pour upload_mockup avec file_url (HTTPS, sans redirection), séparés par des virgules
+    'fetch_hosts' => env('BRAND_HUB_FETCH_HOSTS', 'oaiusercontent.com,openai.com'),
+
     'github' => [
         // Jeton « fine-grained » limité au dépôt du Brand Hub, droit Contents: Read and write
         'token' => env('BRAND_HUB_GITHUB_TOKEN'),
