@@ -8,25 +8,33 @@ namespace App\Support;
  */
 final class PdfTheme
 {
+    /**
+     * Couleurs de la charte TYTO (visuels TYTO, décembre 2026) : devis en vert, facture en bleu,
+     * rapport en orange, contrat en violet, bordereau en rouge, PV en turquoise ; les documents
+     * voisins prennent une nuance de la même famille (devis groupé, quantitatif ; acompte).
+     */
     public const COLORS = [
-        'quote' => '#0a64e6',            // Devis : bleu
-        'grouped_quote' => '#1e3a8a',    // Devis groupé : bleu marine
-        'quote_quantities' => '#0284c7', // Quantitatif : bleu ciel
+        'quote' => '#1a7c4a',            // Devis : vert TYTO
+        'grouped_quote' => '#10462d',    // Devis groupé : vert foncé
+        'quote_quantities' => '#4d8f2e', // Quantitatif : vert olive
         'proposal' => '#219c90',         // Proposition technique : vert d'eau
-        'invoice' => '#16a34a',          // Facture : vert
-        'deposit' => '#ea580c',          // Facture d'acompte : orange
-        'credit_note' => '#dc2626',      // Avoir : rouge
-        'delivery_note' => '#7c3aed',    // Bordereau de livraison / travaux : violet
+        'invoice' => '#0a64e6',          // Facture : bleu
+        'deposit' => '#0284c7',          // Facture d'acompte : bleu ciel
+        'credit_note' => '#db2777',      // Avoir : rose
+        'delivery_note' => '#dc2626',    // Bordereau de livraison / travaux : rouge
         'purchase_order' => '#a16207',   // Bon de commande fournisseur : ambre
-        'journal' => '#db2777',          // Rapport d'intervention : rose
-        'reception_report' => '#4f46e5', // PV de réception : indigo
-        'contract' => '#334155',         // Contrat : ardoise
+        'journal' => '#ea580c',          // Rapport d'intervention : orange
+        'reception_report' => '#0e9f9a', // PV de réception : turquoise
+        'contract' => '#7c3aed',         // Contrat : violet
         'doe' => '#65a30d',              // DOE : vert pomme
-        'project_summary' => '#0891b2',  // Synthèse de projet : cyan
-        'internship' => '#0d9488',       // Rapport et attestation de stage : sarcelle
+        'project_summary' => '#334155',  // Synthèse de projet : ardoise
+        'internship' => '#4f46e5',       // Rapport et attestation de stage : indigo
     ];
 
-    public const DEFAULT = '#0a64e6';
+    /** Or de la marque TYTO : filet du pied de page de tous les documents. */
+    public const GOLD = '#c9a227';
+
+    public const DEFAULT = '#1a7c4a';
 
     /** @return array{main: string, light: string, pale: string, border: string, dark: string} */
     public static function for(?string $type): array

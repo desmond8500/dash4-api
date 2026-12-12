@@ -1,4 +1,4 @@
-{{-- Charte des PDF (modèle des devis Dash3, couleurs vives) : chaque type de document a sa couleur
+{{-- Charte des PDF TYTO (modèle des devis Dash3, couleurs de la charte TYTO, filet doré en pied de page) : chaque type de document a sa couleur
      ($theme = PdfTheme::for(type)) pour les titres, filets, en-têtes de tableau, sections et total. --}}
 @php $c = $theme ?? \App\Support\PdfTheme::for(null); @endphp
 <style>
@@ -6,9 +6,9 @@
     body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #111827; }
     header { position: fixed; top: -24mm; left: 0; right: 0; height: 21mm; border-bottom: 2px solid {{ $c['main'] }}; }
     header td { vertical-align: middle; }
-    footer { position: fixed; bottom: -16mm; left: 0; right: 0; height: 14mm; font-size: 8px; color: #374151; text-align: center; border-top: 2px solid {{ $c['main'] }}; padding-top: 2mm; }
+    footer { position: fixed; bottom: -16mm; left: 0; right: 0; height: 14mm; font-size: 8px; color: #374151; text-align: center; border-top: 2px solid {{ \App\Support\PdfTheme::GOLD }}; padding-top: 2mm; }
     .logo { max-height: 18mm; max-width: 40mm; }
-    .brand { font-size: 15px; font-weight: bold; color: #111827; padding-left: 3mm; }
+    .brand { font-size: 15px; font-weight: bold; color: #111827; padding-left: 3mm; letter-spacing: 0.5px; }
     .company { text-align: right; font-size: 9px; color: #374151; }
     h1 { font-size: 18px; margin: 0 0 2mm; color: {{ $c['main'] }}; }
     h2, h3 { color: {{ $c['main'] }}; }
@@ -28,7 +28,7 @@
 
     /* Titre du document, en haut à droite (DEVIS / FACTURE …) */
     .doc-title { text-align: right; }
-    .doc-title .type { font-size: 24px; font-weight: bold; color: {{ $c['main'] }}; text-transform: uppercase; line-height: 1; }
+    .doc-title .type { font-size: 24px; font-weight: bold; color: {{ $c['main'] }}; text-transform: uppercase; line-height: 1; letter-spacing: 1px; }
     .doc-title .number { font-size: 12px; font-style: italic; color: #111827; margin-top: 1mm; }
     .doc-title .date { font-style: italic; color: #4b5563; }
     .label { font-weight: bold; font-size: 11px; }
