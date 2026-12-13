@@ -99,6 +99,7 @@ return [
     */
     'practical_tools' => [
         'galaxy-dimension-text' => 'Texte pour centrale Galaxy Dimension',
+        'extincteurs' => 'Choisir un extincteur',
     ],
 
 ];
