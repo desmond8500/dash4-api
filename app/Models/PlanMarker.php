@@ -7,14 +7,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Marqueur posé sur un plan (position relative de 0 à 1), lié ou non à un équipement. */
-#[Fillable(['client_uuid', 'equipment_id', 'plan_icon_id', 'installed_system_id', 'page', 'x', 'y', 'size', 'rotation', 'label', 'show_label', 'color'])]
+#[Fillable(['client_uuid', 'equipment_id', 'plan_icon_id', 'installed_system_id', 'page', 'x', 'y', 'size', 'rotation', 'mirrored', 'label', 'show_label', 'color'])]
 class PlanMarker extends Model
 {
     protected $touches = ['plan'];
 
     protected function casts(): array
     {
-        return ['x' => 'float', 'y' => 'float', 'page' => 'integer', 'size' => 'float', 'rotation' => 'integer', 'show_label' => 'boolean'];
+        return ['x' => 'float', 'y' => 'float', 'page' => 'integer', 'size' => 'float', 'rotation' => 'integer', 'mirrored' => 'boolean', 'show_label' => 'boolean'];
     }
 
     public function plan(): BelongsTo

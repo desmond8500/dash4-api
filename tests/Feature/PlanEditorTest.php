@@ -28,7 +28,11 @@ it('donne aux repères l\'icône de l\'article, leur calque, taille et rotation'
 
     $marker = $this->postJson("/api/v1/plans/{$plan['id']}/markers", ['x' => 0.3, 'y' => 0.4, 'equipment_id' => $cameraId, 'size' => 0.05, 'rotation' => 90])
         ->assertCreated()->json('data.markers.0');
-    expect($marker)->toMatchArray(['icon_id' => $icon['id'], 'layer_id' => $systemId, 'size' => 0.05, 'rotation' => 90, 'show_label' => true]);
+    expect($marker)->toMatchArray(['icon_id' => $icon['id'], 'layer_id' => $systemId, 'size' => 0.05, 'rotation' => 90, 'mirrored' => false, 'show_label' => true]);
+
+    // Miroir : symbole retourné gauche ↔ droite
+    $this->patchJson("/api/v1/plan-markers/{$marker['id']}", ['mirrored' => true])->assertJsonPath('data.markers.0.mirrored', true);
+    $this->patchJson("/api/v1/plan-markers/{$marker['id']}", ['mirrored' => 'oui'])->assertJsonValidationErrors('mirrored');
 
     $this->patchJson("/api/v1/plan-markers/{$marker['id']}", ['rotation' => -90, 'show_label' => false])
         ->assertJsonPath('data.markers.0.rotation', 270)->assertJsonPath('data.markers.0.show_label', false);

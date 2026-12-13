@@ -59,6 +59,7 @@ class PlanResource extends JsonResource
                 'y' => $m->y,
                 'size' => $m->size,
                 'rotation' => $m->rotation,
+                'mirrored' => (bool) $m->mirrored,
                 'label' => $m->label,
                 'show_label' => $m->show_label,
                 'color' => $m->color,

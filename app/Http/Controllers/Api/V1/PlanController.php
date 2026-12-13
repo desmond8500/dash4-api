@@ -226,6 +226,7 @@ class PlanController extends Controller
             'installed_system_id' => ['sometimes', 'nullable', 'integer', Rule::in($systemIds->all())],
             'size' => ['sometimes', 'numeric', 'between:0.005,0.3'],
             'rotation' => ['sometimes', 'integer', 'between:-360,360'],
+            'mirrored' => ['sometimes', 'boolean'],
             'label' => ['sometimes', 'nullable', 'string', 'max:100'],
             'show_label' => ['sometimes', 'boolean'],
             'color' => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/^#[0-9a-fA-F]{3,8}$/'],
