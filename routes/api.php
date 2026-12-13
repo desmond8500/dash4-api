@@ -367,6 +367,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('quotes/{quote}/link-articles', [QuoteLineController::class, 'linkAll']);
         Route::delete('quote-lines/{line}', [QuoteLineController::class, 'destroy']);
 
+        // Rappels de proximité sur le téléphone : chantiers avec des tâches, fournisseurs avec des achats
+        Route::get('nearby-places', [\App\Http\Controllers\Api\V1\NearbyPlaceController::class, 'index']);
+
         // Stock : marques, fournisseurs, articles, mouvements
         // Outils pratiques (calculs, conversions) et leurs liens avec marques, fournisseurs, articles
         Route::get('practical-tools', [\App\Http\Controllers\Api\V1\PracticalToolController::class, 'index']);
