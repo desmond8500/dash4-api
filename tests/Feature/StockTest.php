@@ -196,6 +196,42 @@ it('range les articles par emplacement', function () {
     $this->postJson('/api/v1/storage-locations', ['name' => 'X'])->assertForbidden();
 });
 
+it('imbrique les emplacements : chemin, sous-emplacements, totaux, déplacement sans boucle', function () {
+    Sanctum::actingAs(userWithRole('storekeeper'));
+    $store = $this->postJson('/api/v1/storage-locations', ['name' => 'Magasin'])->assertCreated()->json('data');
+    $cabinetA = $this->postJson('/api/v1/storage-locations', ['name' => 'Armoire A', 'parent_id' => $store['id']])->assertCreated()->json('data');
+    $cabinetB = $this->postJson('/api/v1/storage-locations', ['name' => 'Armoire B', 'parent_id' => $store['id']])->json('data');
+    $shelfA = $this->postJson('/api/v1/storage-locations', ['name' => 'Étagère 1', 'parent_id' => $cabinetA['id']])->assertCreated()->json('data');
+    // Même nom ailleurs : permis ; au même endroit : refusé
+    $this->postJson('/api/v1/storage-locations', ['name' => 'Étagère 1', 'parent_id' => $cabinetB['id']])->assertCreated();
+    $this->postJson('/api/v1/storage-locations', ['name' => 'Étagère 1', 'parent_id' => $cabinetA['id']])->assertJsonPath('errors.name.0', 'Cet emplacement existe déjà à cet endroit.');
+
+    expect($shelfA)->toMatchArray(['parent_id' => $cabinetA['id'], 'path' => 'Magasin › Armoire A › Étagère 1', 'depth' => 2])
+        ->and($shelfA['ancestors'])->toBe([['id' => $store['id'], 'name' => 'Magasin'], ['id' => $cabinetA['id'], 'name' => 'Armoire A']]);
+
+    $camera = $this->postJson('/api/v1/articles', ['designation' => 'Caméra dôme', 'storage_location_id' => $shelfA['id'], 'initial_quantity' => 6])->json('data');
+    $this->postJson('/api/v1/articles', ['designation' => 'Câble', 'storage_location_id' => $cabinetA['id'], 'initial_quantity' => 2]);
+    expect($camera['location'])->toBe('Magasin › Armoire A › Étagère 1')->and($camera['storage_location']['path'])->toBe('Magasin › Armoire A › Étagère 1');
+
+    $shown = $this->getJson("/api/v1/storage-locations/{$store['id']}")->assertOk()->json('data');
+    expect($shown)->toMatchArray(['articles_count' => 0, 'total_articles_count' => 2, 'total_units' => 8.0, 'children_count' => 2])
+        ->and(collect($shown['children'])->pluck('name')->all())->toBe(['Armoire A', 'Armoire B']);
+    $list = $this->getJson('/api/v1/storage-locations')->json('data');
+    expect(collect($list)->pluck('path')->all())->toBe(['Magasin', 'Magasin › Armoire A', 'Magasin › Armoire A › Étagère 1', 'Magasin › Armoire B', 'Magasin › Armoire B › Étagère 1']);
+
+    $this->getJson("/api/v1/articles?storage_location_id={$store['id']}")->assertJsonCount(0, 'data');
+    $this->getJson("/api/v1/articles?storage_location_id={$store['id']}&nested=1")->assertJsonCount(2, 'data');
+    $this->getJson('/api/v1/articles?search=Armoire A')->assertJsonCount(2, 'data');
+
+    // Pas de boucle ; un parent avec des sous-emplacements ne se supprime pas
+    $this->patchJson("/api/v1/storage-locations/{$store['id']}", ['parent_id' => $shelfA['id']])->assertJsonValidationErrors('parent_id');
+    $this->patchJson("/api/v1/storage-locations/{$cabinetA['id']}", ['parent_id' => $cabinetA['id']])->assertJsonValidationErrors('parent_id');
+    $this->deleteJson("/api/v1/storage-locations/{$cabinetB['id']}")->assertStatus(422);
+    // Déplacer une armoire à la racine
+    $this->patchJson("/api/v1/storage-locations/{$cabinetA['id']}", ['parent_id' => null])->assertOk()->assertJsonPath('data.path', 'Armoire A');
+    $this->getJson("/api/v1/articles/{$camera['id']}")->assertJsonPath('data.location', 'Armoire A › Étagère 1');
+});
+
 it('cherche dans les mouvements de stock par article ou par motif', function () {
     Sanctum::actingAs(userWithRole('storekeeper'));
     $dome = \App\Models\Article::factory()->create(['designation' => 'Caméra dôme', 'reference' => 'DS-1']);

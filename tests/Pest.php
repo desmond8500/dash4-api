@@ -7,7 +7,11 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
-    ->beforeEach(fn () => $this->seed(RolesAndPermissionsSeeder::class))
+    ->beforeEach(function () {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        // Arbre des emplacements gardé en mémoire : repartir de zéro à chaque test
+        \App\Support\StorageLocationTree::forget();
+    })
     ->in('Feature');
 
 /** Crée un utilisateur actif avec le rôle donné. */

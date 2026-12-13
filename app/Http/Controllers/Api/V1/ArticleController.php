@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\QuoteLineCategory;
 use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
+use App\Support\StorageLocationTree;
 use App\Http\Resources\ArticleResource;
 use App\Models\Article;
 use App\Support\ImportCost;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ArticleController extends Controller
 {
-    /** GET /api/v1/articles — filtres : search, barcode, brand_id, provider_id, category, low=1, active (défaut 1). */
+    /** GET /api/v1/articles — filtres : search, barcode, brand_id, provider_id, storage_location_id (+ nested=1), category, low=1, active (défaut 1). */
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Article::class);
@@ -34,12 +35,15 @@ class ArticleController extends Controller
                 $term = '%'.$request->string('search').'%';
                 $q->where(fn ($w) => $w->where('designation', 'like', $term)->orWhere('reference', 'like', $term)
                     ->orWhere('barcode', 'like', $term)->orWhereHas('brand', fn ($b) => $b->where('name', 'like', $term))
-                    ->orWhereHas('storageLocation', fn ($l) => $l->where('name', 'like', $term)));
+                    ->orWhereIn('storage_location_id', StorageLocationTree::matching((string) $request->string('search'))));
             })
             ->when($request->filled('barcode'), fn ($q) => $q->where(fn ($w) => $w->where('barcode', $request->string('barcode'))->orWhere('reference', $request->string('barcode'))))
             ->when($request->filled('brand_id'), fn ($q) => $q->where('brand_id', $request->integer('brand_id')))
             ->when($request->filled('provider_id'), fn ($q) => $q->where('provider_id', $request->integer('provider_id')))
-            ->when($request->filled('storage_location_id'), fn ($q) => $q->where('storage_location_id', $request->integer('storage_location_id')))
+            // nested=1 : avec les articles rangés dans les sous-emplacements
+            ->when($request->filled('storage_location_id'), fn ($q) => $request->boolean('nested')
+                ? $q->whereIn('storage_location_id', StorageLocationTree::descendantIds($request->integer('storage_location_id')))
+                : $q->where('storage_location_id', $request->integer('storage_location_id')))
             ->when($request->filled('category'), fn ($q) => $q->whereIn('category', explode(',', (string) $request->string('category'))))
             ->when($request->boolean('low'), fn ($q) => $q->low())
             ->when($request->boolean('used'), fn ($q) => $q->where('used_quantity', '>', 0))

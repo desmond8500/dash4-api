@@ -35,7 +35,7 @@ class ToolResource extends JsonResource
             'condition' => Tools::label(Tools::CONDITIONS, $this->condition),
             'status' => Tools::label(Tools::STATUSES, Tools::status($this->resource, $today)),
             'storage_location_id' => $this->storage_location_id,
-            'storage_location' => $this->whenLoaded('storageLocation', fn () => $this->storageLocation ? ['id' => $this->storageLocation->id, 'name' => $this->storageLocation->name] : null),
+            'storage_location' => $this->whenLoaded('storageLocation', fn () => $this->storageLocation ? ['id' => $this->storageLocation->id, 'name' => $this->storageLocation->name, 'path' => $this->storageLocation->path()] : null),
             'acquired_on' => $this->acquired_on?->toDateString(),
             'purchase_value' => $this->when((bool) $user?->can('costs.view'), $this->purchase_value),
             'notes' => $this->notes,

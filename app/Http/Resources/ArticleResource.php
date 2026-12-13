@@ -33,9 +33,9 @@ class ArticleResource extends JsonResource
             'is_low' => $this->isLow(),
             'storage_location_id' => $this->storage_location_id,
             'plan_icon_id' => $this->plan_icon_id,
-            'storage_location' => $this->whenLoaded('storageLocation', fn () => $this->storageLocation ? ['id' => $this->storageLocation->id, 'name' => $this->storageLocation->name, 'code' => $this->storageLocation->code] : null),
-            // Nom de l'emplacement, pour l'affichage et la recherche
-            'location' => $this->relationLoaded('storageLocation') ? $this->storageLocation?->name : null,
+            'storage_location' => $this->whenLoaded('storageLocation', fn () => $this->storageLocation ? ['id' => $this->storageLocation->id, 'name' => $this->storageLocation->name, 'code' => $this->storageLocation->code, 'path' => $this->storageLocation->path()] : null),
+            // Chemin de l'emplacement (« Magasin › Armoire A › Étagère 2 »), pour l'affichage et la recherche
+            'location' => $this->relationLoaded('storageLocation') ? $this->storageLocation?->path() : null,
             'weight' => $this->weight,
             'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
             // Marge autour de la photo, en % de son cadre (0 à 30)
