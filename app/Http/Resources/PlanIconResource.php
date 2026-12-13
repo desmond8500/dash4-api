@@ -21,7 +21,8 @@ class PlanIconResource extends JsonResource
             'text_color' => $this->text_color,
             'secondary_color' => $this->secondary_color,
             'position' => $this->position,
-            'file_path' => $this->path ? "plan-icons/{$this->id}/file" : null,
+            // Version dans l'adresse : une image changée n'est pas reprise du cache du navigateur
+            'file_path' => $this->path ? "plan-icons/{$this->id}/file?v=".($this->updated_at?->timestamp ?? 0) : null,
             'mime' => $this->mime,
             'tintable' => (bool) $this->tintable,
             'articles_count' => $this->articles_count ?? null,

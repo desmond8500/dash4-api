@@ -90,7 +90,7 @@ it('installe la bibliothèque standard de la légende sans écraser les changeme
     // Pack TYTO : images SVG livrées avec l'API, rangées dans les catégories de la légende
     $dome = $this->getJson('/api/v1/plan-icons')->collect('data')->firstWhere('slug', 'tyto-cvc-001');
     expect($dome)->toMatchArray(['name' => 'Caméra dôme', 'category' => 'Vidéosurveillance', 'symbol' => null, 'mime' => 'image/svg+xml', 'tintable' => true])
-        ->and($dome['file_path'])->toBe("plan-icons/{$dome['id']}/file");
+        ->and($dome['file_path'])->toStartWith("plan-icons/{$dome['id']}/file?v=");
     $file = $this->get("/api/v1/plan-icons/{$dome['id']}/file")->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
     expect($file->streamedContent())->toContain('<svg')->not->toContain('<script');
 

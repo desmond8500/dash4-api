@@ -214,13 +214,22 @@ final class PlanIconLibrary
         $order = array_flip(self::CATEGORIES);
         foreach (self::pack() as $item) {
             $icon = PlanIcon::withTrashed()->where('slug', $item['slug'])->first();
+            $path = 'plan-icons/tyto/'.$item['file'];
+            $content = (string) file_get_contents(base_path(self::PACK_DIR.'/'.$item['file']));
+            $disk = \Illuminate\Support\Facades\Storage::disk(PlanIcon::DISK);
             if ($icon && ! $reset) {
-                $result['unchanged']++;
+                // Nouvelle version de l'image livrée avec l'API : on la reprend (nom, couleur et catégorie restent ceux de l'utilisateur)
+                if ($icon->path === $path && (! $disk->exists($path) || $disk->get($path) !== $content)) {
+                    $disk->put($path, $content);
+                    $icon->touch();
+                    $result['updated']++;
+                } else {
+                    $result['unchanged']++;
+                }
 
                 continue;
             }
-            $path = 'plan-icons/tyto/'.$item['file'];
-            \Illuminate\Support\Facades\Storage::disk(PlanIcon::DISK)->put($path, (string) file_get_contents(base_path(self::PACK_DIR.'/'.$item['file'])));
+            $disk->put($path, $content);
             $data = [
                 'name' => $item['name'],
                 'category' => $item['category'],
