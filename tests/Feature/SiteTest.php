@@ -246,3 +246,25 @@ it('édite le synoptique d\'un bâtiment en PDF, avec ou sans les équipements',
     Sanctum::actingAs(userWithRole('technician'));
     $this->get("/api/v1/projects/{$project->id}/synoptic")->assertForbidden();
 });
+
+it('joint des documents à un système du chantier et au catalogue des systèmes', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id]);
+    Sanctum::actingAs(userWithRole('admin'));
+    $catalog = $this->postJson('/api/v1/systems', ['name' => 'Extinction'])->assertCreated()->json('data');
+    $this->postJson("/api/v1/systems/{$catalog['id']}/documents", ['file' => UploadedFile::fake()->create('types-extincteurs.pdf', 120, 'application/pdf')])->assertCreated();
+    expect(collect($this->getJson('/api/v1/systems')->json('data'))->firstWhere('id', $catalog['id'])['documents_count'])->toBe(1);
+
+    Sanctum::actingAs($pm);
+    $site = $this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['system_id' => $catalog['id']])->json('data');
+    $installed = $site['systems'][0];
+    $this->postJson("/api/v1/installed-systems/{$installed['id']}/documents", ['file' => UploadedFile::fake()->create('schema-extinction.pdf', 80, 'application/pdf')])->assertCreated();
+    $site = $this->getJson("/api/v1/projects/{$project->id}/site")->json('data');
+    expect($site['systems'][0]['documents_count'])->toBe(1)->and($site['systems'][0]['system']['documents_count'])->toBe(1);
+    // Le catalogue se lit, mais ne se modifie pas sans sites.update
+    $this->getJson("/api/v1/systems/{$catalog['id']}/documents")->assertOk()->assertJsonCount(1, 'data');
+
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->postJson("/api/v1/systems/{$catalog['id']}/documents", ['file' => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')])->assertForbidden();
+});

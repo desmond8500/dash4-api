@@ -56,6 +56,8 @@ final class Attachable
         'comments' => Comment::class,
         'buildings' => Building::class,
         'installed-systems' => InstalledSystem::class,
+        // Catalogue : documents de référence d'un type de système, visibles sur tous les chantiers
+        'systems' => \App\Models\System::class,
         'equipment' => Equipment::class,
         'reception-reports' => ReceptionReport::class,
         'sheets' => Sheet::class,

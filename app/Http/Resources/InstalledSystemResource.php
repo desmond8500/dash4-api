@@ -15,7 +15,13 @@ class InstalledSystemResource extends JsonResource
             'project_id' => $this->project_id,
             'building_id' => $this->building_id,
             'system_id' => $this->system_id,
-            'system' => $this->whenLoaded('system', fn () => $this->system ? ['id' => $this->system->id, 'name' => $this->system->name, 'icon' => $this->system->icon] : null),
+            'system' => $this->whenLoaded('system', fn () => $this->system ? [
+                'id' => $this->system->id, 'name' => $this->system->name, 'icon' => $this->system->icon,
+                // Documents de référence du catalogue (fiches, schémas types)
+                'documents_count' => $this->system->documents()->count(),
+            ] : null),
+            // Documents propres à ce système sur ce chantier
+            'documents_count' => $this->documents()->count(),
             'name' => $this->name,
             'description' => $this->description,
             'position' => $this->position,

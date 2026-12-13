@@ -168,7 +168,8 @@ class SiteController extends Controller
     {
         abort_unless($request->user()->canAny(['sites.view', 'sites.view.own']), 403, "Vous n'avez pas le droit de faire cette action.");
 
-        return response()->json(['data' => System::query()->orderBy('name')->get(['id', 'name', 'icon', 'description'])]);
+        return response()->json(['data' => System::query()->withCount('documents')->orderBy('name')->get()
+            ->map(fn (System $s) => [...$s->only(['id', 'name', 'icon', 'description']), 'documents_count' => (int) $s->documents_count])]);
     }
 
     public function storeSystem(Request $request): JsonResponse
