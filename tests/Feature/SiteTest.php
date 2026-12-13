@@ -158,7 +158,7 @@ it('met l\'avancement à jour en fonction de l\'état des équipements', functio
     $project = Project::factory()->create(['manager_id' => $pm->id]);
     Sanctum::actingAs($pm);
     $systemId = $this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Vidéosurveillance'])->json('data.systems.0.id');
-    $equipment = fn (array $data) => $this->postJson("/api/v1/installed-systems/{$systemId}/equipment", ['name' => 'Caméra'] + $data)->json('data.systems.0');
+    $equipment = fn (array $data) => $this->postJson("/api/v1/installed-systems/{$systemId}/equipment", $data + ['name' => 'Caméra'])->json('data.systems.0');
 
     // Tout prévu : 0 %, pas de relevé
     $system = $equipment(['quantity' => 4]);
