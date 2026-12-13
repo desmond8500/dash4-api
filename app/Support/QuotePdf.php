@@ -353,6 +353,24 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
+    /** Schéma d'une baie (face avant, et arrière si équipée), A4 portrait. Aucun prix. */
+    public static function rack(\App\Models\Rack $rack): DomPdf
+    {
+        $rack->load(['items.equipment.installedSystem:id,name', 'level.building', 'room', 'project.client']);
+        $faces = ['front' => $rack->items->where('face', 'front')->values()];
+        if ($rack->items->contains('face', 'rear')) {
+            $faces['rear'] = $rack->items->where('face', 'rear')->values();
+        }
+
+        return self::paged(Pdf::loadView('pdf.rack', [
+            ...self::common(Company::current()),
+            'rack' => $rack,
+            'project' => $rack->project,
+            'faces' => $faces,
+            'place' => collect([$rack->level?->building?->name, $rack->level?->name, $rack->room?->name])->filter()->join(' › '),
+        ])->setPaper('a4'));
+    }
+
     /** Synoptique des bâtiments (niveaux, pièces, et au choix les équipements), en A4 paysage. Aucun prix. */
     public static function synoptic(Project $project, ?int $buildingId, bool $withEquipment): DomPdf
     {

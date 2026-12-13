@@ -205,6 +205,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('installed-systems/{installedSystem}/equipment', [InstalledSystemController::class, 'storeEquipment']);
         Route::patch('equipment/{equipment}', [InstalledSystemController::class, 'updateEquipment']);
         Route::post('equipment/{equipment}/split', [InstalledSystemController::class, 'splitEquipment']);
+        // Baies (racks) du chantier et leurs éléments
+        Route::post('projects/{project}/racks', [\App\Http\Controllers\Api\V1\RackController::class, 'store']);
+        Route::patch('racks/{rack}', [\App\Http\Controllers\Api\V1\RackController::class, 'update']);
+        Route::delete('racks/{rack}', [\App\Http\Controllers\Api\V1\RackController::class, 'destroy']);
+        Route::get('racks/{rack}/pdf', [\App\Http\Controllers\Api\V1\RackController::class, 'pdf']);
+        Route::post('racks/{rack}/items', [\App\Http\Controllers\Api\V1\RackController::class, 'storeItem']);
+        Route::patch('rack-items/{item}', [\App\Http\Controllers\Api\V1\RackController::class, 'updateItem']);
+        Route::delete('rack-items/{item}', [\App\Http\Controllers\Api\V1\RackController::class, 'destroyItem']);
         Route::delete('equipment/{equipment}', [InstalledSystemController::class, 'destroyEquipment']);
         Route::get('projects/{project}/reception-reports', [ReceptionReportController::class, 'index']);
         Route::post('projects/{project}/reception-reports', [ReceptionReportController::class, 'store']);

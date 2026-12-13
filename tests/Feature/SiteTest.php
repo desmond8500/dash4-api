@@ -268,3 +268,55 @@ it('joint des documents à un système du chantier et au catalogue des systèmes
     Sanctum::actingAs(userWithRole('technician'));
     $this->postJson("/api/v1/systems/{$catalog['id']}/documents", ['file' => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')])->assertForbidden();
 });
+
+it('schématise une baie : éléments par U, sans chevauchement, PDF', function () {
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id]);
+    Sanctum::actingAs($pm);
+    $site = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Siège'])->json('data');
+    $level = $this->postJson("/api/v1/buildings/{$site['buildings'][0]['id']}/levels", ['name' => 'RDC'])->json('data.buildings.0.levels.0.id');
+    $room = $this->postJson("/api/v1/levels/{$level}/rooms", ['name' => 'Local technique'])->json('data.buildings.0.levels.0.rooms.0.id');
+    $systemId = $this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Vidéosurveillance'])->json('data.systems.0.id');
+    $nvr = $this->postJson("/api/v1/installed-systems/{$systemId}/equipment", ['name' => 'NVR 32 voies', 'model' => 'DS-9632'])->json('data.systems.0.equipment.0.id');
+
+    $site = $this->postJson("/api/v1/projects/{$project->id}/racks", ['name' => 'Baie A', 'height_u' => 24, 'room_id' => $room])->assertCreated()->json('data');
+    $rack = $site['racks'][0];
+    expect($rack)->toMatchArray(['name' => 'Baie A', 'height_u' => 24, 'room_id' => $room, 'level_id' => $level]);
+
+    $add = fn (array $data) => $this->postJson("/api/v1/racks/{$rack['id']}/items", $data);
+    $add(['type' => 'patch_panel', 'position_u' => 24])->assertCreated();
+    $add(['type' => 'switch', 'label' => 'Switch PoE 24p', 'position_u' => 22])->assertCreated();
+    $site = $add(['type' => 'nvr', 'position_u' => 18, 'equipment_id' => $nvr])->assertCreated()->json('data');
+    // NVR : 2 U par défaut (U18–U19)
+    expect(collect($site['racks'][0]['items'])->firstWhere('type', 'nvr'))->toMatchArray(['position_u' => 18, 'height_u' => 2, 'equipment_id' => $nvr]);
+    $add(['type' => 'ups', 'position_u' => 19])->assertJsonPath('errors.position_u.0', 'Place prise par « Enregistreur (NVR / DVR) » (U18–U19).');
+    $add(['type' => 'ups', 'position_u' => 24])->assertJsonValidationErrors('position_u'); // dépasse le haut
+    $add(['type' => 'ups', 'position_u' => 19, 'face' => 'rear'])->assertCreated(); // l'arrière est libre
+    $add(['type' => 'inconnu', 'position_u' => 1])->assertJsonValidationErrors('type');
+
+    $other = Project::factory()->create(['manager_id' => $pm->id]);
+    $otherSystem = $this->postJson("/api/v1/projects/{$other->id}/installed-systems", ['name' => 'X'])->json('data.systems.0.id');
+    $foreign = $this->postJson("/api/v1/installed-systems/{$otherSystem}/equipment", ['name' => 'Ailleurs'])->json('data.systems.0.equipment.0.id');
+    $add(['type' => 'server', 'position_u' => 5, 'equipment_id' => $foreign])->assertJsonValidationErrors('equipment_id');
+
+    // Déplacer, réduire la baie sous un élément : refusé
+    $switch = collect($site['racks'][0]['items'])->firstWhere('type', 'switch')['id'];
+    $this->patchJson("/api/v1/rack-items/{$switch}", ['position_u' => 10])->assertOk();
+    $this->patchJson("/api/v1/racks/{$rack['id']}", ['height_u' => 20])->assertJsonValidationErrors('height_u');
+
+    $pdf = $this->get("/api/v1/racks/{$rack['id']}/pdf")->assertOk();
+    expect(substr($pdf->getContent(), 0, 4))->toBe('%PDF');
+    $dir = storage_path('framework/testing/pdf-samples');
+    @mkdir($dir, 0777, true);
+    file_put_contents("$dir/baie.pdf", $pdf->getContent());
+    if (getenv('PDF_SAMPLES_HTML')) {
+        $r = \App\Models\Rack::query()->find($rack['id'])->load(['items.equipment.installedSystem:id,name', 'level.building', 'room', 'project.client']);
+        $html = view('pdf.rack', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'rack' => $r, 'project' => $r->project,
+            'faces' => ['front' => $r->items->where('face', 'front')->values(), 'rear' => $r->items->where('face', 'rear')->values()], 'place' => 'Siège › RDC › Local technique'])->render();
+        fwrite(STDERR, "\n<<<RACK_HTML>>>".base64_encode(gzencode($html, 9))."<<<END>>>\n");
+    }
+
+    $this->deleteJson("/api/v1/rack-items/{$switch}")->assertOk();
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->postJson("/api/v1/racks/{$rack['id']}/items", ['type' => 'shelf', 'position_u' => 1])->assertForbidden();
+});

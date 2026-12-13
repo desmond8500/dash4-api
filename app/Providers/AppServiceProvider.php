@@ -59,7 +59,7 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, [\App\Support\Preferences::class, 'filter']);
 
         // Suivi de chantier : droits du chantier du projet
-        foreach ([Building::class, InstalledSystem::class, Equipment::class, ReceptionReport::class, Plan::class, Quantity::class, Sheet::class] as $model) {
+        foreach ([Building::class, InstalledSystem::class, Equipment::class, ReceptionReport::class, Plan::class, Quantity::class, Sheet::class, \App\Models\Rack::class] as $model) {
             Gate::policy($model, SitePartPolicy::class);
         }
 

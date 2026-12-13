@@ -23,7 +23,7 @@ class SitePartPolicy
     {
         return match (true) {
             $part instanceof Building, $part instanceof InstalledSystem, $part instanceof ReceptionReport,
-            $part instanceof Plan, $part instanceof Quantity, $part instanceof Sheet => $part->project,
+            $part instanceof Plan, $part instanceof Quantity, $part instanceof Sheet, $part instanceof \App\Models\Rack => $part->project,
             $part instanceof Equipment => $part->installedSystem?->project,
             default => null,
         };

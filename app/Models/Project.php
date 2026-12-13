@@ -68,6 +68,12 @@ class Project extends Model
         return $this->hasMany(Building::class)->orderBy('position')->orderBy('id');
     }
 
+    /** Baies (racks) du chantier. */
+    public function racks(): HasMany
+    {
+        return $this->hasMany(Rack::class)->orderBy('position')->orderBy('id');
+    }
+
     public function installedSystems(): HasMany
     {
         return $this->hasMany(InstalledSystem::class)->orderBy('position')->orderBy('id');

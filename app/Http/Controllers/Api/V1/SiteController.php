@@ -26,6 +26,7 @@ class SiteController extends Controller
         'installedSystems.system',
         'installedSystems.equipment.article:id,designation,reference,plan_icon_id',
         'installedSystems.progressEntries.creator:id,firstname,lastname',
+        'racks.items',
     ];
 
     /** GET /api/v1/projects/{project}/site — tout le chantier, pour l'écran et la copie hors ligne du téléphone. */
