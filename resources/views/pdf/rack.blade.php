@@ -11,7 +11,7 @@
 <html lang="fr">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-<title>Baie {{ $rack->name }} — {{ $project->name }}</title>
+<title>{{ $rack->name }} — {{ $project->name }}</title>
 @include('pdf.partials.styles', ['theme' => $theme])
 <style>
     .title h1 { margin: 0; }
@@ -38,13 +38,14 @@
 @include('pdf.partials.header_footer', ['bank' => null])
 
 <div class="title">
-    <h1>Baie {{ $rack->name }}</h1>
+    <h1>{{ \Illuminate\Support\Str::startsWith(mb_strtolower($rack->name), ['baie', 'rack', 'armoire', 'coffret']) ? $rack->name : 'Baie '.$rack->name }}</h1>
     <div class="sub">{{ $project->name }}@if ($project->client) · {{ $project->client->name }}@endif @if ($place) · {{ $place }}@endif</div>
     @php
         $usedFront = $faces['front']->sum('height_u');
     @endphp
     <div class="stats">
-        {{ $H }} U@if ($rack->depth_mm) · profondeur {{ $rack->depth_mm }} mm@endif
+        {{ $H }} U
+        @if ($rack->depth_mm) · profondeur {{ $rack->depth_mm }} mm @endif
         · face avant : {{ $usedFront }} U occupé(s), {{ $H - $usedFront }} libre(s)
         @if ($both) · face arrière : {{ $faces['rear']->sum('height_u') }} U occupé(s)@endif
         · édité le {{ now()->format('d/m/Y') }}
