@@ -35,7 +35,7 @@ final class PlanIconLibrary
     /** Ordre des catégories dans la bibliothèque et dans les légendes. */
     public const CATEGORIES = [
         'Détection incendie', 'Extincteurs', 'Évacuation et signalisation', 'Vidéosurveillance', 'Contrôle d\'accès',
-        'Intrusion', 'RIA et colonnes', 'Réseau et courants faibles', 'Sonorisation',
+        'Intrusion', 'RIA et colonnes', 'Réseau et courants faibles',
     ];
 
     /**
@@ -142,13 +142,11 @@ final class PlanIconLibrary
      * Ajoute les icônes standard qui manquent (repérées par leur clé). Avec `$reset`, remet aussi celles qui
      * existent à leur forme d'origine (nom, symbole, code, couleurs) ; les icônes créées à la main ne bougent pas.
      *
-     * Installe aussi le pack d'images TYTO (`installPack`).
-     *
      * @return array{created: int, updated: int, unchanged: int}
      */
     public static function install(bool $reset = false, ?int $userId = null): array
     {
-        $result = self::installPack($reset, $userId);
+        $result = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
         $order = array_flip(self::CATEGORIES);
         foreach (self::defaults() as $index => $data) {
             $data += ['code' => null, 'text_color' => null, 'secondary_color' => null];
@@ -166,104 +164,6 @@ final class PlanIconLibrary
                 $result['updated']++;
             } else {
                 $result['unchanged']++;
-            }
-        }
-
-        return $result;
-    }
-
-    /** Systèmes du pack TYTO → catégories de la bibliothèque. */
-    private const PACK_CATEGORIES = [
-        'videosurveillance' => 'Vidéosurveillance',
-        'incendie' => 'Détection incendie',
-        'controle-acces' => 'Contrôle d\'accès',
-        'intrusion' => 'Intrusion',
-        'reseau-it' => 'Réseau et courants faibles',
-        'baes' => 'Évacuation et signalisation',
-        'lutte-incendie' => 'Extincteurs',
-        'sonorisation' => 'Sonorisation',
-    ];
-
-    /** Icônes rangées ailleurs que leur système. */
-    private const PACK_CATEGORY_OVERRIDES = [
-        'INC-1009' => 'RIA et colonnes',
-        'INC-1011' => 'RIA et colonnes',
-        'INC-1012' => 'RIA et colonnes',
-    ];
-
-    public const PACK_DIR = 'resources/plan-icons/tyto';
-
-    /**
-     * Pack d'icônes TYTO (pictogrammes SVG des maquettes, une couleur par système), livré avec l'API.
-     *
-     * @return list<array{slug: string, code: string, name: string, category: string, color: string, file: string, tintable: bool}>
-     */
-    public static function pack(): array
-    {
-        $catalogue = json_decode((string) file_get_contents(base_path(self::PACK_DIR.'/catalogue.json')), true) ?: [];
-
-        return array_map(fn (array $i) => [
-            'slug' => 'tyto-'.strtolower($i['id']),
-            'code' => $i['id'],
-            'name' => $i['name'],
-            'category' => self::PACK_CATEGORY_OVERRIDES[$i['id']] ?? self::PACK_CATEGORIES[$i['system']] ?? 'Autres',
-            'color' => $i['color'],
-            'file' => $i['file'],
-            // Une seule teinte : couleur modifiable ; plusieurs couleurs qui ont un sens (extincteurs, RIA…) : image telle quelle
-            'tintable' => (bool) ($i['tintable'] ?? true),
-        ], $catalogue);
-    }
-
-    /**
-     * Ajoute les images du pack TYTO qui manquent (image SVG copiée dans le stockage privé, comme une icône envoyée).
-     * Avec `$reset`, remet aussi les existantes à leur image et leur nom d'origine.
-     *
-     * @return array{created: int, updated: int, unchanged: int}
-     */
-    public static function installPack(bool $reset = false, ?int $userId = null): array
-    {
-        $result = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
-        $order = array_flip(self::CATEGORIES);
-        foreach (self::pack() as $item) {
-            $icon = PlanIcon::withTrashed()->where('slug', $item['slug'])->first();
-            $path = 'plan-icons/tyto/'.$item['file'];
-            $content = (string) file_get_contents(base_path(self::PACK_DIR.'/'.$item['file']));
-            $disk = \Illuminate\Support\Facades\Storage::disk(PlanIcon::DISK);
-            if ($icon && ! $reset) {
-                // Nouvelle version de l'image livrée avec l'API : on la reprend (nom, couleur et catégorie restent ceux de l'utilisateur)
-                if ($icon->path === $path && (! $disk->exists($path) || $disk->get($path) !== $content)) {
-                    $disk->put($path, $content);
-                    $icon->touch();
-                    $result['updated']++;
-                } else {
-                    $result['unchanged']++;
-                }
-
-                continue;
-            }
-            $disk->put($path, $content);
-            $data = [
-                'name' => $item['name'],
-                'category' => $item['category'],
-                'symbol' => null,
-                'code' => null,
-                'color' => $item['color'],
-                'text_color' => null,
-                'secondary_color' => null,
-                'tintable' => $item['tintable'],
-                // Après les symboles standard de la même catégorie
-                'position' => ($order[$item['category']] ?? 99) * 100 + 99,
-            ];
-            if (! $icon) {
-                $icon = new PlanIcon($data);
-                $icon->forceFill(['slug' => $item['slug'], 'path' => $path, 'mime' => 'image/svg+xml', 'created_by' => $userId])->save();
-                $result['created']++;
-            } else {
-                if ($icon->trashed()) {
-                    $icon->restore();
-                }
-                $icon->fill($data)->forceFill(['path' => $path, 'mime' => 'image/svg+xml'])->save();
-                $result['updated']++;
             }
         }
 
