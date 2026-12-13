@@ -1,0 +1,611 @@
+[
+ {
+  "id": "CVC-001",
+  "system": "videosurveillance",
+  "name": "Caméra dôme",
+  "color": "#0069B8",
+  "file": "CVC-001-camera-dome.svg"
+ },
+ {
+  "id": "CVC-002",
+  "system": "videosurveillance",
+  "name": "Caméra tube",
+  "color": "#0069B8",
+  "file": "CVC-002-camera-tube.svg"
+ },
+ {
+  "id": "CVC-003",
+  "system": "videosurveillance",
+  "name": "Caméra bullet",
+  "color": "#0069B8",
+  "file": "CVC-003-camera-bullet.svg"
+ },
+ {
+  "id": "CVC-004",
+  "system": "videosurveillance",
+  "name": "Caméra PTZ",
+  "color": "#0069B8",
+  "file": "CVC-004-camera-ptz.svg"
+ },
+ {
+  "id": "CVC-005",
+  "system": "videosurveillance",
+  "name": "Caméra fisheye",
+  "color": "#0069B8",
+  "file": "CVC-005-camera-fisheye.svg"
+ },
+ {
+  "id": "CVC-006",
+  "system": "videosurveillance",
+  "name": "Caméra 360°",
+  "color": "#0069B8",
+  "file": "CVC-006-camera-360.svg"
+ },
+ {
+  "id": "CVC-007",
+  "system": "videosurveillance",
+  "name": "Caméra thermique",
+  "color": "#0069B8",
+  "file": "CVC-007-camera-thermique.svg"
+ },
+ {
+  "id": "CVC-008",
+  "system": "videosurveillance",
+  "name": "Caméra LPR",
+  "color": "#0069B8",
+  "file": "CVC-008-camera-lpr.svg"
+ },
+ {
+  "id": "CVC-009",
+  "system": "videosurveillance",
+  "name": "Caméra extérieure",
+  "color": "#0069B8",
+  "file": "CVC-009-camera-exterieure.svg"
+ },
+ {
+  "id": "CVC-010",
+  "system": "videosurveillance",
+  "name": "Caméra intérieure",
+  "color": "#0069B8",
+  "file": "CVC-010-camera-interieure.svg"
+ },
+ {
+  "id": "CVC-011",
+  "system": "videosurveillance",
+  "name": "Caméra dôme double objectif",
+  "color": "#0069B8",
+  "file": "CVC-011-camera-dome-double-objectif.svg"
+ },
+ {
+  "id": "CVC-012",
+  "system": "videosurveillance",
+  "name": "Caméra PTZ double objectif",
+  "color": "#0069B8",
+  "file": "CVC-012-camera-ptz-double-objectif.svg"
+ },
+ {
+  "id": "CVC-013",
+  "system": "videosurveillance",
+  "name": "Caméra 180°",
+  "color": "#0069B8",
+  "file": "CVC-013-camera-180.svg"
+ },
+ {
+  "id": "CVC-014",
+  "system": "videosurveillance",
+  "name": "Baie vidéo",
+  "color": "#0069B8",
+  "file": "CVC-014-baie-video.svg"
+ },
+ {
+  "id": "CVC-015",
+  "system": "videosurveillance",
+  "name": "Moniteur",
+  "color": "#0069B8",
+  "file": "CVC-015-moniteur.svg"
+ },
+ {
+  "id": "CVC-016",
+  "system": "videosurveillance",
+  "name": "Mur d’images",
+  "color": "#0069B8",
+  "file": "CVC-016-mur-d-images.svg"
+ },
+ {
+  "id": "CVC-017",
+  "system": "videosurveillance",
+  "name": "Poste de supervision",
+  "color": "#0069B8",
+  "file": "CVC-017-poste-de-supervision.svg"
+ },
+ {
+  "id": "CVC-018",
+  "system": "videosurveillance",
+  "name": "Convertisseur vidéo",
+  "color": "#0069B8",
+  "file": "CVC-018-convertisseur-video.svg"
+ },
+ {
+  "id": "CVC-019",
+  "system": "videosurveillance",
+  "name": "Injecteur PoE",
+  "color": "#0069B8",
+  "file": "CVC-019-injecteur-poe.svg"
+ },
+ {
+  "id": "ACC-001",
+  "system": "controle-acces",
+  "name": "Lecteur de badge",
+  "color": "#047857",
+  "file": "ACC-001-lecteur-de-badge.svg"
+ },
+ {
+  "id": "ACC-002",
+  "system": "controle-acces",
+  "name": "Lecteur biométrique",
+  "color": "#047857",
+  "file": "ACC-002-lecteur-biometrique.svg"
+ },
+ {
+  "id": "ACC-003",
+  "system": "controle-acces",
+  "name": "Lecteur clavier",
+  "color": "#047857",
+  "file": "ACC-003-lecteur-clavier.svg"
+ },
+ {
+  "id": "ACC-004",
+  "system": "controle-acces",
+  "name": "Lecteur QR",
+  "color": "#047857",
+  "file": "ACC-004-lecteur-qr.svg"
+ },
+ {
+  "id": "ACC-005",
+  "system": "controle-acces",
+  "name": "Lecteur facial",
+  "color": "#047857",
+  "file": "ACC-005-lecteur-facial.svg"
+ },
+ {
+  "id": "ACC-006",
+  "system": "controle-acces",
+  "name": "Lecteur multi-tech",
+  "color": "#047857",
+  "file": "ACC-006-lecteur-multi-tech.svg"
+ },
+ {
+  "id": "ACC-007",
+  "system": "controle-acces",
+  "name": "Contrôleur d’accès",
+  "color": "#047857",
+  "file": "ACC-007-controleur-d-acces.svg"
+ },
+ {
+  "id": "ACC-008",
+  "system": "controle-acces",
+  "name": "Porte sécurisée",
+  "color": "#047857",
+  "file": "ACC-008-porte-securisee.svg"
+ },
+ {
+  "id": "ACC-009",
+  "system": "controle-acces",
+  "name": "Contact de porte",
+  "color": "#047857",
+  "file": "ACC-009-contact-de-porte.svg"
+ },
+ {
+  "id": "ACC-010",
+  "system": "controle-acces",
+  "name": "Gâche électrique",
+  "color": "#047857",
+  "file": "ACC-010-gache-electrique.svg"
+ },
+ {
+  "id": "ACC-011",
+  "system": "controle-acces",
+  "name": "Ventouse électromagnétique",
+  "color": "#047857",
+  "file": "ACC-011-ventouse-electromagnetique.svg"
+ },
+ {
+  "id": "ACC-012",
+  "system": "controle-acces",
+  "name": "Bouton de sortie",
+  "color": "#047857",
+  "file": "ACC-012-bouton-de-sortie.svg"
+ },
+ {
+  "id": "ACC-013",
+  "system": "controle-acces",
+  "name": "Demande de sortie sans contact",
+  "color": "#047857",
+  "file": "ACC-013-demande-de-sortie-sans-contact.svg"
+ },
+ {
+  "id": "ACC-014",
+  "system": "controle-acces",
+  "name": "Bouton d’urgence",
+  "color": "#047857",
+  "file": "ACC-014-bouton-d-urgence.svg"
+ },
+ {
+  "id": "ACC-015",
+  "system": "controle-acces",
+  "name": "Interphone audio",
+  "color": "#047857",
+  "file": "ACC-015-interphone-audio.svg"
+ },
+ {
+  "id": "ACC-016",
+  "system": "controle-acces",
+  "name": "Vidéophone",
+  "color": "#047857",
+  "file": "ACC-016-videophone.svg"
+ },
+ {
+  "id": "ACC-017",
+  "system": "controle-acces",
+  "name": "Platine de rue",
+  "color": "#047857",
+  "file": "ACC-017-platine-de-rue.svg"
+ },
+ {
+  "id": "ACC-018",
+  "system": "controle-acces",
+  "name": "Poste intérieur",
+  "color": "#047857",
+  "file": "ACC-018-poste-interieur.svg"
+ },
+ {
+  "id": "ACC-019",
+  "system": "controle-acces",
+  "name": "Platine multi-appels",
+  "color": "#047857",
+  "file": "ACC-019-platine-multi-appels.svg"
+ },
+ {
+  "id": "ACC-020",
+  "system": "controle-acces",
+  "name": "Poste maître",
+  "color": "#047857",
+  "file": "ACC-020-poste-maitre.svg"
+ },
+ {
+  "id": "ACC-021",
+  "system": "controle-acces",
+  "name": "Relais de porte",
+  "color": "#047857",
+  "file": "ACC-021-relais-de-porte.svg"
+ },
+ {
+  "id": "ACC-022",
+  "system": "controle-acces",
+  "name": "Extension I/O",
+  "color": "#047857",
+  "file": "ACC-022-extension-i-o.svg"
+ },
+ {
+  "id": "ACC-023",
+  "system": "controle-acces",
+  "name": "Alimentation",
+  "color": "#047857",
+  "file": "ACC-023-alimentation.svg"
+ },
+ {
+  "id": "ACC-024",
+  "system": "controle-acces",
+  "name": "Boîtier d’urgence",
+  "color": "#047857",
+  "file": "ACC-024-boitier-d-urgence.svg"
+ },
+ {
+  "id": "INC-001",
+  "system": "incendie",
+  "name": "Détecteur de fumée",
+  "color": "#DC2626",
+  "file": "INC-001-detecteur-de-fumee.svg"
+ },
+ {
+  "id": "INC-002",
+  "system": "incendie",
+  "name": "Détecteur thermique",
+  "color": "#DC2626",
+  "file": "INC-002-detecteur-thermique.svg"
+ },
+ {
+  "id": "INC-003",
+  "system": "incendie",
+  "name": "Détecteur multicritère",
+  "color": "#DC2626",
+  "file": "INC-003-detecteur-multicritere.svg"
+ },
+ {
+  "id": "INC-004",
+  "system": "incendie",
+  "name": "Détecteur de flamme",
+  "color": "#DC2626",
+  "file": "INC-004-detecteur-de-flamme.svg"
+ },
+ {
+  "id": "INC-005",
+  "system": "incendie",
+  "name": "Détecteur linéaire émetteur",
+  "color": "#DC2626",
+  "file": "INC-005-detecteur-lineaire-emetteur.svg"
+ },
+ {
+  "id": "INC-006",
+  "system": "incendie",
+  "name": "Détecteur linéaire récepteur",
+  "color": "#DC2626",
+  "file": "INC-006-detecteur-lineaire-recepteur.svg"
+ },
+ {
+  "id": "INC-007",
+  "system": "incendie",
+  "name": "Déclencheur manuel",
+  "color": "#DC2626",
+  "file": "INC-007-declencheur-manuel.svg"
+ },
+ {
+  "id": "INC-008",
+  "system": "incendie",
+  "name": "Diffuseur sonore",
+  "color": "#DC2626",
+  "file": "INC-008-diffuseur-sonore.svg"
+ },
+ {
+  "id": "INC-009",
+  "system": "incendie",
+  "name": "Diffuseur lumineux",
+  "color": "#DC2626",
+  "file": "INC-009-diffuseur-lumineux.svg"
+ },
+ {
+  "id": "INC-010",
+  "system": "incendie",
+  "name": "Diffuseur sonore et lumineux",
+  "color": "#DC2626",
+  "file": "INC-010-diffuseur-sonore-et-lumineux.svg"
+ },
+ {
+  "id": "INC-011",
+  "system": "incendie",
+  "name": "Indicateur lumineux de porte",
+  "color": "#DC2626",
+  "file": "INC-011-indicateur-lumineux-de-porte.svg"
+ },
+ {
+  "id": "INC-012",
+  "system": "incendie",
+  "name": "Centrale incendie",
+  "color": "#DC2626",
+  "file": "INC-012-centrale-incendie.svg"
+ },
+ {
+  "id": "INC-013",
+  "system": "incendie",
+  "name": "Tableau de signalisation",
+  "color": "#DC2626",
+  "file": "INC-013-tableau-de-signalisation.svg"
+ },
+ {
+  "id": "INC-014",
+  "system": "incendie",
+  "name": "Report d’alarme",
+  "color": "#DC2626",
+  "file": "INC-014-report-d-alarme.svg"
+ },
+ {
+  "id": "INC-015",
+  "system": "incendie",
+  "name": "Interface technique",
+  "color": "#DC2626",
+  "file": "INC-015-interface-technique.svg"
+ },
+ {
+  "id": "INC-016",
+  "system": "incendie",
+  "name": "Module d’isolement",
+  "color": "#DC2626",
+  "file": "INC-016-module-d-isolement.svg"
+ },
+ {
+  "id": "INC-017",
+  "system": "incendie",
+  "name": "Alimentation secourue",
+  "color": "#DC2626",
+  "file": "INC-017-alimentation-secourue.svg"
+ },
+ {
+  "id": "INC-018",
+  "system": "incendie",
+  "name": "Batterie",
+  "color": "#DC2626",
+  "file": "INC-018-batterie.svg"
+ },
+ {
+  "id": "INT-001",
+  "system": "intrusion",
+  "name": "Centrale intrusion",
+  "color": "#A21CAF",
+  "file": "INT-001-centrale-intrusion.svg"
+ },
+ {
+  "id": "INT-002",
+  "system": "intrusion",
+  "name": "Clavier alarme",
+  "color": "#A21CAF",
+  "file": "INT-002-clavier-alarme.svg"
+ },
+ {
+  "id": "INT-003",
+  "system": "intrusion",
+  "name": "Lecteur badge",
+  "color": "#A21CAF",
+  "file": "INT-003-lecteur-badge.svg"
+ },
+ {
+  "id": "INT-004",
+  "system": "intrusion",
+  "name": "Détecteur mouvement PIR",
+  "color": "#A21CAF",
+  "file": "INT-004-detecteur-mouvement-pir.svg"
+ },
+ {
+  "id": "INT-005",
+  "system": "intrusion",
+  "name": "Détecteur double technologie",
+  "color": "#A21CAF",
+  "file": "INT-005-detecteur-double-technologie.svg"
+ },
+ {
+  "id": "INT-006",
+  "system": "intrusion",
+  "name": "Détecteur rideau",
+  "color": "#A21CAF",
+  "file": "INT-006-detecteur-rideau.svg"
+ },
+ {
+  "id": "INT-007",
+  "system": "intrusion",
+  "name": "Contact ouverture",
+  "color": "#A21CAF",
+  "file": "INT-007-contact-ouverture.svg"
+ },
+ {
+  "id": "INT-008",
+  "system": "intrusion",
+  "name": "Détecteur bris de vitre",
+  "color": "#A21CAF",
+  "file": "INT-008-detecteur-bris-de-vitre.svg"
+ },
+ {
+  "id": "INT-009",
+  "system": "intrusion",
+  "name": "Détecteur sismique",
+  "color": "#A21CAF",
+  "file": "INT-009-detecteur-sismique.svg"
+ },
+ {
+  "id": "INT-010",
+  "system": "intrusion",
+  "name": "Détecteur extérieur",
+  "color": "#A21CAF",
+  "file": "INT-010-detecteur-exterieur.svg"
+ },
+ {
+  "id": "INT-011",
+  "system": "intrusion",
+  "name": "Sirène intérieure",
+  "color": "#A21CAF",
+  "file": "INT-011-sirene-interieure.svg"
+ },
+ {
+  "id": "INT-012",
+  "system": "intrusion",
+  "name": "Sirène extérieure",
+  "color": "#A21CAF",
+  "file": "INT-012-sirene-exterieure.svg"
+ },
+ {
+  "id": "INT-013",
+  "system": "intrusion",
+  "name": "Module extension",
+  "color": "#A21CAF",
+  "file": "INT-013-module-extension.svg"
+ },
+ {
+  "id": "INT-014",
+  "system": "intrusion",
+  "name": "Transmetteur alarme",
+  "color": "#A21CAF",
+  "file": "INT-014-transmetteur-alarme.svg"
+ },
+ {
+  "id": "INT-015",
+  "system": "intrusion",
+  "name": "Bouton panique",
+  "color": "#A21CAF",
+  "file": "INT-015-bouton-panique.svg"
+ },
+ {
+  "id": "INT-016",
+  "system": "intrusion",
+  "name": "Pédale alarme",
+  "color": "#A21CAF",
+  "file": "INT-016-pedale-alarme.svg"
+ },
+ {
+  "id": "NET-001",
+  "system": "reseau-it",
+  "name": "Switch réseau",
+  "color": "#2563EB",
+  "file": "NET-001-switch-reseau.svg"
+ },
+ {
+  "id": "NET-002",
+  "system": "reseau-it",
+  "name": "Routeur",
+  "color": "#2563EB",
+  "file": "NET-002-routeur.svg"
+ },
+ {
+  "id": "NET-003",
+  "system": "reseau-it",
+  "name": "Point accès Wi-Fi",
+  "color": "#2563EB",
+  "file": "NET-003-point-acces-wi-fi.svg"
+ },
+ {
+  "id": "NET-004",
+  "system": "reseau-it",
+  "name": "Baie réseau",
+  "color": "#2563EB",
+  "file": "NET-004-baie-reseau.svg"
+ },
+ {
+  "id": "NET-005",
+  "system": "reseau-it",
+  "name": "Panneau brassage",
+  "color": "#2563EB",
+  "file": "NET-005-panneau-brassage.svg"
+ },
+ {
+  "id": "NET-006",
+  "system": "reseau-it",
+  "name": "Prise RJ45",
+  "color": "#2563EB",
+  "file": "NET-006-prise-rj45.svg"
+ },
+ {
+  "id": "NET-007",
+  "system": "reseau-it",
+  "name": "Prise fibre optique",
+  "color": "#2563EB",
+  "file": "NET-007-prise-fibre-optique.svg"
+ },
+ {
+  "id": "NET-008",
+  "system": "reseau-it",
+  "name": "Onduleur",
+  "color": "#2563EB",
+  "file": "NET-008-onduleur.svg"
+ },
+ {
+  "id": "NET-009",
+  "system": "reseau-it",
+  "name": "Borne Wi-Fi",
+  "color": "#2563EB",
+  "file": "NET-009-borne-wi-fi.svg"
+ },
+ {
+  "id": "NET-010",
+  "system": "reseau-it",
+  "name": "Coffret brassage",
+  "color": "#2563EB",
+  "file": "NET-010-coffret-brassage.svg"
+ }
+]

@@ -79,12 +79,20 @@ it('refuse une icône SVG qui contient du code et réserve la gestion de la bibl
 
 it('installe la bibliothèque standard de la légende sans écraser les changements', function () {
     Sanctum::actingAs(userWithRole('manager'));
-    $total = count(\App\Support\PlanIconLibrary::defaults());
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $total = count(\App\Support\PlanIconLibrary::defaults()) + count(\App\Support\PlanIconLibrary::pack());
 
     $this->postJson('/api/v1/plan-icons/install')->assertOk()->assertJsonPath('data.created', $total);
     $nc2 = $this->getJson('/api/v1/plan-icons')->assertJsonCount($total, 'data')->collect('data')->firstWhere('slug', 'nc2');
     expect($nc2)->toMatchArray(['code' => 'NC2', 'symbol' => 'dot', 'name' => 'Extincteur CO2 2 kg', 'category' => 'Extincteurs'])
         ->and($nc2['secondary_color'])->not->toBeNull();
+
+    // Pack TYTO : images SVG livrées avec l'API, rangées dans les catégories de la légende
+    $dome = $this->getJson('/api/v1/plan-icons')->collect('data')->firstWhere('slug', 'tyto-cvc-001');
+    expect($dome)->toMatchArray(['name' => 'Caméra dôme', 'category' => 'Vidéosurveillance', 'symbol' => null, 'mime' => 'image/svg+xml'])
+        ->and($dome['file_path'])->toBe("plan-icons/{$dome['id']}/file");
+    $file = $this->get("/api/v1/plan-icons/{$dome['id']}/file")->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+    expect($file->streamedContent())->toContain('<svg')->not->toContain('<script');
 
     $this->patchJson("/api/v1/plan-icons/{$nc2['id']}", ['name' => 'CO2 2 kg', 'code' => 'CO2'])->assertJsonPath('data.code', 'CO2');
     $this->postJson('/api/v1/plan-icons/install')->assertJsonPath('data.created', 0)->assertJsonPath('data.unchanged', $total);
@@ -93,8 +101,11 @@ it('installe la bibliothèque standard de la légende sans écraser les changeme
     $this->postJson('/api/v1/plan-icons/install', ['reset' => true])->assertJsonPath('data.updated', $total);
     expect(\App\Models\PlanIcon::where('slug', 'nc2')->value('code'))->toBe('NC2');
 
-    // Les codes tiennent dans la colonne (6 caractères) et les clés sont uniques
+    // Les codes tiennent dans la colonne (6 caractères) et les clés sont uniques (pack compris)
     $defaults = collect(\App\Support\PlanIconLibrary::defaults());
-    expect($defaults->pluck('slug')->duplicates())->toBeEmpty()
+    $pack = collect(\App\Support\PlanIconLibrary::pack());
+    expect($defaults->pluck('slug')->merge($pack->pluck('slug'))->duplicates())->toBeEmpty()
+        ->and($pack)->toHaveCount(87)
+        ->and($pack->every(fn ($i) => is_file(base_path(\App\Support\PlanIconLibrary::PACK_DIR.'/'.$i['file'])) && $i['category'] !== 'Autres'))->toBeTrue()
         ->and($defaults->every(fn ($d) => mb_strlen($d['code'] ?? '') <= 6 && in_array($d['symbol'], \App\Models\PlanIcon::SYMBOLS, true)))->toBeTrue();
 });

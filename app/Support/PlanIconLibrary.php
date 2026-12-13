@@ -142,11 +142,13 @@ final class PlanIconLibrary
      * Ajoute les icônes standard qui manquent (repérées par leur clé). Avec `$reset`, remet aussi celles qui
      * existent à leur forme d'origine (nom, symbole, code, couleurs) ; les icônes créées à la main ne bougent pas.
      *
+     * Installe aussi le pack d'images TYTO (`installPack`).
+     *
      * @return array{created: int, updated: int, unchanged: int}
      */
     public static function install(bool $reset = false, ?int $userId = null): array
     {
-        $result = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
+        $result = self::installPack($reset, $userId);
         $order = array_flip(self::CATEGORIES);
         foreach (self::defaults() as $index => $data) {
             $data += ['code' => null, 'text_color' => null, 'secondary_color' => null];
@@ -164,6 +166,82 @@ final class PlanIconLibrary
                 $result['updated']++;
             } else {
                 $result['unchanged']++;
+            }
+        }
+
+        return $result;
+    }
+
+    /** Systèmes du pack TYTO → catégories de la bibliothèque. */
+    private const PACK_CATEGORIES = [
+        'videosurveillance' => 'Vidéosurveillance',
+        'incendie' => 'Détection incendie',
+        'controle-acces' => 'Contrôle d\'accès',
+        'intrusion' => 'Intrusion',
+        'reseau-it' => 'Réseau et courants faibles',
+    ];
+
+    public const PACK_DIR = 'resources/plan-icons/tyto';
+
+    /**
+     * Pack d'icônes TYTO (pictogrammes SVG des maquettes, une couleur par système), livré avec l'API.
+     *
+     * @return list<array{slug: string, code: string, name: string, category: string, color: string, file: string}>
+     */
+    public static function pack(): array
+    {
+        $catalogue = json_decode((string) file_get_contents(base_path(self::PACK_DIR.'/catalogue.json')), true) ?: [];
+
+        return array_map(fn (array $i) => [
+            'slug' => 'tyto-'.strtolower($i['id']),
+            'code' => $i['id'],
+            'name' => $i['name'],
+            'category' => self::PACK_CATEGORIES[$i['system']] ?? 'Autres',
+            'color' => $i['color'],
+            'file' => $i['file'],
+        ], $catalogue);
+    }
+
+    /**
+     * Ajoute les images du pack TYTO qui manquent (image SVG copiée dans le stockage privé, comme une icône envoyée).
+     * Avec `$reset`, remet aussi les existantes à leur image et leur nom d'origine.
+     *
+     * @return array{created: int, updated: int, unchanged: int}
+     */
+    public static function installPack(bool $reset = false, ?int $userId = null): array
+    {
+        $result = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
+        $order = array_flip(self::CATEGORIES);
+        foreach (self::pack() as $item) {
+            $icon = PlanIcon::withTrashed()->where('slug', $item['slug'])->first();
+            if ($icon && ! $reset) {
+                $result['unchanged']++;
+
+                continue;
+            }
+            $path = 'plan-icons/tyto/'.$item['file'];
+            \Illuminate\Support\Facades\Storage::disk(PlanIcon::DISK)->put($path, (string) file_get_contents(base_path(self::PACK_DIR.'/'.$item['file'])));
+            $data = [
+                'name' => $item['name'],
+                'category' => $item['category'],
+                'symbol' => null,
+                'code' => null,
+                'color' => $item['color'],
+                'text_color' => null,
+                'secondary_color' => null,
+                // Après les symboles standard de la même catégorie
+                'position' => ($order[$item['category']] ?? 99) * 100 + 99,
+            ];
+            if (! $icon) {
+                $icon = new PlanIcon($data);
+                $icon->forceFill(['slug' => $item['slug'], 'path' => $path, 'mime' => 'image/svg+xml', 'created_by' => $userId])->save();
+                $result['created']++;
+            } else {
+                if ($icon->trashed()) {
+                    $icon->restore();
+                }
+                $icon->fill($data)->forceFill(['path' => $path, 'mime' => 'image/svg+xml'])->save();
+                $result['updated']++;
             }
         }
 
