@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\LevelNames;
 use App\Http\Resources\SiteResource;
 use App\Models\Building;
 use App\Models\Level;
@@ -11,6 +12,7 @@ use App\Models\Room;
 use App\Models\System;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Chantier d'un projet (`sites.*`) : arbre complet (bâtiments → niveaux → pièces, systèmes installés et
@@ -68,6 +70,45 @@ class SiteController extends Controller
     {
         $this->authorizeCreate($request, $building->project);
         $building->levels()->create($this->place($request) + ['position' => $building->levels()->max('position') + 1]);
+
+        return $this->tree($building->project);
+    }
+
+    /**
+     * POST /buildings/{building}/levels/generate — crée d'un coup les niveaux du bâtiment :
+     * basements (sous-sols), ground (rez-de-chaussée), floors (étages), roof (toiture), style short|long.
+     * Les niveaux déjà présents (même nom) sont gardés ; si tous les niveaux sont reconnus, ils sont remis dans l'ordre.
+     */
+    public function generateLevels(Request $request, Building $building): SiteResource
+    {
+        $this->authorizeCreate($request, $building->project);
+        $data = $request->validate([
+            'basements' => ['sometimes', 'integer', 'min:0', 'max:'.LevelNames::MAX_BASEMENTS],
+            'ground' => ['sometimes', 'boolean'],
+            'floors' => ['sometimes', 'integer', 'min:0', 'max:'.LevelNames::MAX_FLOORS],
+            'roof' => ['sometimes', 'boolean'],
+            'style' => ['sometimes', 'in:short,long'],
+        ], [], ['basements' => 'sous-sols', 'floors' => 'étages', 'roof' => 'toiture', 'ground' => 'rez-de-chaussée']);
+        $names = LevelNames::generate((int) ($data['basements'] ?? 0), (bool) ($data['ground'] ?? true), (int) ($data['floors'] ?? 0), (bool) ($data['roof'] ?? false), $data['style'] ?? 'short');
+        abort_if($names === [], 422, 'Indiquez au moins un niveau à créer.');
+
+        DB::transaction(function () use ($building, $names) {
+            $existing = $building->levels()->get();
+            $known = $existing->map(fn (Level $l) => mb_strtolower(trim($l->name)))->all();
+            $position = (int) $existing->max('position');
+            foreach ($names as $name) {
+                if (in_array(mb_strtolower($name), $known, true)) {
+                    continue;
+                }
+                $building->levels()->create(['name' => $name, 'position' => ++$position]);
+            }
+            // Tous reconnus (RDC, R+2, SS1…) : ordre du bâtiment, du plus bas au plus haut
+            $levels = $building->levels()->get();
+            if ($levels->every(fn (Level $l) => LevelNames::rank($l->name) !== null)) {
+                $levels->sortBy(fn (Level $l) => [LevelNames::rank($l->name), $l->id])->values()
+                    ->each(fn (Level $l, int $i) => (int) $l->position === $i + 1 ? null : $l->update(['position' => $i + 1]));
+            }
+        });
 
         return $this->tree($building->project);
     }

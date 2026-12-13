@@ -116,3 +116,37 @@ it('gère le catalogue des systèmes', function () {
     Sanctum::actingAs(userWithRole('technician'));
     $this->postJson('/api/v1/systems', ['name' => 'X'])->assertForbidden();
 });
+
+it('génère les niveaux d\'un bâtiment : sous-sols, RDC, étages, toiture, sans doublon et dans l\'ordre', function () {
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id]);
+    Sanctum::actingAs($pm);
+    $site = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Tour B'])->json('data');
+    $buildingId = $site['buildings'][0]['id'];
+    // Déjà là : R+1 (gardé, sans doublon)
+    $this->postJson("/api/v1/buildings/{$buildingId}/levels", ['name' => 'R+1'])->assertOk();
+
+    $site = $this->postJson("/api/v1/buildings/{$buildingId}/levels/generate", ['basements' => 2, 'floors' => 3, 'roof' => true])->assertOk()->json('data');
+    expect(collect($site['buildings'][0]['levels'])->pluck('name')->all())->toBe(['SS2', 'SS1', 'RDC', 'R+1', 'R+2', 'R+3', 'Terrasse']);
+
+    $site = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Annexe'])->json('data');
+    $annexe = collect($site['buildings'])->firstWhere('name', 'Annexe')['id'];
+    $site = $this->postJson("/api/v1/buildings/{$annexe}/levels/generate", ['floors' => 2, 'style' => 'long'])->json('data');
+    expect(collect(collect($site['buildings'])->firstWhere('name', 'Annexe')['levels'])->pluck('name')->all())->toBe(['Rez-de-chaussée', '1er étage', '2e étage']);
+
+    $this->postJson("/api/v1/buildings/{$annexe}/levels/generate", ['ground' => false])->assertStatus(422);
+    $this->postJson("/api/v1/buildings/{$annexe}/levels/generate", ['floors' => 500])->assertJsonValidationErrors('floors');
+
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->postJson("/api/v1/buildings/{$buildingId}/levels/generate", ['floors' => 1])->assertForbidden();
+});
+
+it('reconnaît le rang des niveaux par leur nom', function () {
+    expect(\App\Support\LevelNames::rank('SS2'))->toBe(-2.0)
+        ->and(\App\Support\LevelNames::rank('Sous-sol 1'))->toBe(-1.0)
+        ->and(\App\Support\LevelNames::rank('RDC'))->toBe(0.0)
+        ->and(\App\Support\LevelNames::rank('R+12'))->toBe(12.0)
+        ->and(\App\Support\LevelNames::rank('3e étage'))->toBe(3.0)
+        ->and(\App\Support\LevelNames::rank('Toiture-terrasse'))->toBe(1000.0)
+        ->and(\App\Support\LevelNames::rank('Local technique'))->toBeNull();
+});

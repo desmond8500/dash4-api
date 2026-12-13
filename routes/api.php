@@ -187,6 +187,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::patch('buildings/{building}', [SiteController::class, 'updateBuilding']);
         Route::delete('buildings/{building}', [SiteController::class, 'destroyBuilding']);
         Route::post('buildings/{building}/levels', [SiteController::class, 'storeLevel']);
+        Route::post('buildings/{building}/levels/generate', [SiteController::class, 'generateLevels']);
         Route::patch('levels/{level}', [SiteController::class, 'updateLevel']);
         Route::delete('levels/{level}', [SiteController::class, 'destroyLevel']);
         Route::post('levels/{level}/rooms', [SiteController::class, 'storeRoom']);
