@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\EquipmentProgress;
 use App\Support\LevelNames;
 use App\Http\Resources\SiteResource;
 use App\Models\Building;
@@ -37,6 +38,8 @@ class SiteController extends Controller
 
     public function tree(Project $project): SiteResource
     {
+        // Équipements changés pendant la requête : avancement de leurs systèmes à jour avant de répondre
+        EquipmentProgress::flush();
         return new SiteResource($project->load(self::TREE)->loadCount('receptionReports'));
     }
 

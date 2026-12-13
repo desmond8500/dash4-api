@@ -20,11 +20,15 @@ class InstalledSystemResource extends JsonResource
             'description' => $this->description,
             'position' => $this->position,
             'progress' => $this->progress,
+            // Avancement calculé depuis l'état des équipements
+            'auto_progress' => (bool) $this->auto_progress,
             'progress_entries' => $this->whenLoaded('progressEntries', fn () => $this->progressEntries->take(20)->map(fn ($p) => [
                 'id' => $p->id,
                 'date' => $p->date?->toDateString(),
                 'percent' => $p->percent,
                 'note' => $p->note,
+                // « equipment » : calculé depuis les équipements ; null : saisi
+                'source' => $p->source,
                 'creator' => AttachmentResources::author($p->creator),
             ])->values()),
             'equipment' => EquipmentResource::collection($this->whenLoaded('equipment')),

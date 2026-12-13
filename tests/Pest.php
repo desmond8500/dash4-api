@@ -11,6 +11,7 @@ pest()->extend(TestCase::class)
         $this->seed(RolesAndPermissionsSeeder::class);
         // Arbre des emplacements gardé en mémoire : repartir de zéro à chaque test
         \App\Support\StorageLocationTree::forget();
+        \App\Support\EquipmentProgress::reset();
     })
     ->in('Feature');
 

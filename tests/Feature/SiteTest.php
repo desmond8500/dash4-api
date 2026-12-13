@@ -48,7 +48,9 @@ it('construit le chantier d\'un projet : bâtiments, niveaux, pièces, systèmes
     $this->postJson("/api/v1/installed-systems/{$systemId}/progress", ['percent' => 40, 'date' => now()->subDays(3)->toDateString(), 'note' => 'Câblage'])->assertCreated();
     $site = $this->postJson("/api/v1/installed-systems/{$systemId}/progress", ['percent' => 75, 'note' => 'Caméras posées'])->json('data');
     expect($site['systems'][0]['progress'])->toBe(75)->and($site['progress'])->toBe(75)
-        ->and($site['systems'][0]['progress_entries'])->toHaveCount(2);
+        // + le relevé calculé depuis les équipements (NVR posé, caméras prévues)
+        ->and($site['systems'][0]['progress_entries'])->toHaveCount(3)
+        ->and(collect($site['systems'][0]['progress_entries'])->firstWhere('source', 'equipment')['percent'])->toBe(6);
     $this->postJson("/api/v1/installed-systems/{$systemId}/progress", ['percent' => 90, 'date' => now()->addDay()->toDateString()])->assertJsonValidationErrors('date');
 
     // Le chef de projet ne supprime pas (pas de sites.delete)
@@ -149,4 +151,44 @@ it('reconnaît le rang des niveaux par leur nom', function () {
         ->and(\App\Support\LevelNames::rank('3e étage'))->toBe(3.0)
         ->and(\App\Support\LevelNames::rank('Toiture-terrasse'))->toBe(1000.0)
         ->and(\App\Support\LevelNames::rank('Local technique'))->toBeNull();
+});
+
+it('met l\'avancement à jour en fonction de l\'état des équipements', function () {
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id]);
+    Sanctum::actingAs($pm);
+    $systemId = $this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Vidéosurveillance'])->json('data.systems.0.id');
+    $equipment = fn (array $data) => $this->postJson("/api/v1/installed-systems/{$systemId}/equipment", ['name' => 'Caméra'] + $data)->json('data.systems.0');
+
+    // Tout prévu : 0 %, pas de relevé
+    $system = $equipment(['quantity' => 4]);
+    expect($system['progress'])->toBe(0)->and($system['progress_entries'])->toBeEmpty();
+    $cams = $system['equipment'][0]['id'];
+
+    // 4 caméras posées + 1 enregistreur prévu : 4 × 60 / 5 = 48 %
+    $equipment(['name' => 'NVR']);
+    $site = $this->patchJson("/api/v1/equipment/{$cams}", ['status' => 'installed'])->assertOk()->json('data');
+    expect($site['systems'][0]['progress'])->toBe(48)->and($site['progress'])->toBe(48)
+        ->and($site['systems'][0]['progress_entries'][0])->toMatchArray(['percent' => 48, 'source' => 'equipment'])
+        ->and($site['systems'][0]['progress_entries'][0]['note'])->toBe('Calculé depuis les équipements : 4 posés, 1 prévu (sur 5).');
+
+    // Un seul relevé calculé par jour, remplacé ; mis en service = 100 %, déposé ne compte pas
+    $nvr = collect($site['systems'][0]['equipment'])->firstWhere('name', 'NVR')['id'];
+    $this->patchJson("/api/v1/equipment/{$cams}", ['status' => 'commissioned']);
+    $site = $this->patchJson("/api/v1/equipment/{$nvr}", ['status' => 'removed'])->json('data');
+    expect($site['systems'][0]['progress'])->toBe(100)
+        ->and(collect($site['systems'][0]['progress_entries'])->where('source', 'equipment'))->toHaveCount(1);
+
+    // Relevé saisi à la main : il passe devant, jusqu'au prochain changement d'équipement
+    $site = $this->postJson("/api/v1/installed-systems/{$systemId}/progress", ['percent' => 90, 'note' => 'Réglages en cours'])->json('data');
+    expect($site['systems'][0]['progress'])->toBe(90);
+    $site = $this->patchJson("/api/v1/equipment/{$cams}", ['status' => 'faulty'])->json('data');
+    expect($site['systems'][0]['progress'])->toBe(60);
+
+    // Calcul désactivé : les équipements ne changent plus l'avancement ; réactivé : remis à jour
+    $this->patchJson("/api/v1/installed-systems/{$systemId}", ['auto_progress' => false])->assertJsonPath('data.systems.0.auto_progress', false);
+    $site = $this->patchJson("/api/v1/equipment/{$cams}", ['status' => 'commissioned'])->json('data');
+    expect($site['systems'][0]['progress'])->toBe(60);
+    $site = $this->patchJson("/api/v1/installed-systems/{$systemId}", ['auto_progress' => true])->json('data');
+    expect($site['systems'][0]['progress'])->toBe(100);
 });

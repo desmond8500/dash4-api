@@ -49,6 +49,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Avancement des systèmes dont un équipement a changé (si la réponse n'a pas déjà fait le calcul)
+        $this->app->terminating(fn () => \App\Support\EquipmentProgress::flush());
+
         // @markdown($texte) : zones de texte mises en forme dans les PDF et les e-mails (HTML échappé)
         \Illuminate\Support\Facades\Blade::directive('markdown', fn (string $expression) => "<?php echo \\App\\Support\\Markdown::html({$expression}); ?>");
 

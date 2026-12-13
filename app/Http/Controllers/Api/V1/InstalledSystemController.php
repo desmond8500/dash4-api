@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\EquipmentProgress;
 use App\Http\Resources\SiteResource;
 use App\Models\Article;
 use App\Models\Equipment;
@@ -37,6 +38,10 @@ class InstalledSystemController extends Controller
         $project = $installedSystem->project;
         $this->authorize('manageSite', $project);
         $installedSystem->update($this->systemData($request, $project, false));
+        // Calcul depuis les équipements réactivé : l'avancement est remis à jour tout de suite
+        if ($installedSystem->wasChanged('auto_progress') && $installedSystem->auto_progress) {
+            EquipmentProgress::touch($installedSystem->id);
+        }
 
         return $this->site($project);
     }
@@ -177,6 +182,7 @@ class InstalledSystemController extends Controller
             'name' => [$creating ? 'required_without:system_id' : 'sometimes', 'nullable', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'position' => ['sometimes', 'integer', 'min:0'],
+            'auto_progress' => ['sometimes', 'boolean'],
         ], ['name.required_without' => 'Choisissez un système du catalogue ou donnez un nom.', 'building_id.exists' => "Ce bâtiment n'est pas sur ce projet."], ['name' => 'nom', 'building_id' => 'bâtiment']);
     }
 

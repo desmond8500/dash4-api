@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EquipmentStatus;
 use App\Models\Concerns\HasAttachments;
+use App\Support\EquipmentProgress;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +32,14 @@ class Equipment extends Model
     protected function casts(): array
     {
         return ['status' => EquipmentStatus::class, 'characteristics' => 'array', 'quantity' => 'integer'];
+    }
+
+    protected static function booted(): void
+    {
+        // Avancement du système recalculé depuis l'état des équipements (une fois par requête)
+        static::saved(fn (Equipment $e) => $e->wasRecentlyCreated || $e->wasChanged(['status', 'quantity', 'installed_system_id']) ? EquipmentProgress::equipmentChanged($e) : null);
+        static::deleted(fn (Equipment $e) => EquipmentProgress::touch($e->installed_system_id));
+        static::restored(fn (Equipment $e) => EquipmentProgress::touch($e->installed_system_id));
     }
 
     public function installedSystem(): BelongsTo

@@ -12,12 +12,19 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 /** Système installé sur un projet (dans un bâtiment ou non), avec ses équipements et son avancement. */
-#[Fillable(['building_id', 'system_id', 'name', 'description', 'position'])]
+#[Fillable(['building_id', 'system_id', 'name', 'description', 'position', 'auto_progress'])]
 class InstalledSystem extends Model
 {
     use HasAttachments, LogsActivity, SoftDeletes;
 
     protected $touches = ['project'];
+
+    protected $attributes = ['auto_progress' => true];
+
+    protected function casts(): array
+    {
+        return ['auto_progress' => 'boolean', 'progress' => 'integer'];
+    }
 
     public function project(): BelongsTo
     {
