@@ -3,7 +3,7 @@
   "id": "CVC-001",
   "system": "videosurveillance",
   "name": "Caméra dôme",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-001-camera-dome.svg",
   "tintable": true
  },
@@ -11,7 +11,7 @@
   "id": "CVC-002",
   "system": "videosurveillance",
   "name": "Caméra tube",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-002-camera-tube.svg",
   "tintable": true
  },
@@ -19,7 +19,7 @@
   "id": "CVC-003",
   "system": "videosurveillance",
   "name": "Caméra bullet",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-003-camera-bullet.svg",
   "tintable": true
  },
@@ -27,7 +27,7 @@
   "id": "CVC-004",
   "system": "videosurveillance",
   "name": "Caméra PTZ",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-004-camera-ptz.svg",
   "tintable": true
  },
@@ -35,7 +35,7 @@
   "id": "CVC-005",
   "system": "videosurveillance",
   "name": "Caméra fisheye",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-005-camera-fisheye.svg",
   "tintable": true
  },
@@ -43,7 +43,7 @@
   "id": "CVC-006",
   "system": "videosurveillance",
   "name": "Caméra 360°",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-006-camera-360.svg",
   "tintable": true
  },
@@ -51,7 +51,7 @@
   "id": "CVC-007",
   "system": "videosurveillance",
   "name": "Caméra thermique",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-007-camera-thermique.svg",
   "tintable": true
  },
@@ -59,7 +59,7 @@
   "id": "CVC-008",
   "system": "videosurveillance",
   "name": "Caméra LPR",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-008-camera-lpr.svg",
   "tintable": true
  },
@@ -67,7 +67,7 @@
   "id": "CVC-009",
   "system": "videosurveillance",
   "name": "Caméra extérieure",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-009-camera-exterieure.svg",
   "tintable": true
  },
@@ -75,7 +75,7 @@
   "id": "CVC-010",
   "system": "videosurveillance",
   "name": "Caméra intérieure",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-010-camera-interieure.svg",
   "tintable": true
  },
@@ -83,7 +83,7 @@
   "id": "CVC-011",
   "system": "videosurveillance",
   "name": "Caméra dôme double objectif",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-011-camera-dome-double-objectif.svg",
   "tintable": true
  },
@@ -91,7 +91,7 @@
   "id": "CVC-012",
   "system": "videosurveillance",
   "name": "Caméra PTZ double objectif",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-012-camera-ptz-double-objectif.svg",
   "tintable": true
  },
@@ -99,7 +99,7 @@
   "id": "CVC-013",
   "system": "videosurveillance",
   "name": "Caméra 180°",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-013-camera-180.svg",
   "tintable": true
  },
@@ -107,7 +107,7 @@
   "id": "CVC-014",
   "system": "videosurveillance",
   "name": "Baie vidéo",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-014-baie-video.svg",
   "tintable": true
  },
@@ -115,7 +115,7 @@
   "id": "CVC-015",
   "system": "videosurveillance",
   "name": "Moniteur",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-015-moniteur.svg",
   "tintable": true
  },
@@ -123,7 +123,7 @@
   "id": "CVC-016",
   "system": "videosurveillance",
   "name": "Mur d’images",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-016-mur-d-images.svg",
   "tintable": true
  },
@@ -131,7 +131,7 @@
   "id": "CVC-017",
   "system": "videosurveillance",
   "name": "Poste de supervision",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-017-poste-de-supervision.svg",
   "tintable": true
  },
@@ -139,7 +139,7 @@
   "id": "CVC-018",
   "system": "videosurveillance",
   "name": "Convertisseur vidéo",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-018-convertisseur-video.svg",
   "tintable": true
  },
@@ -147,7 +147,7 @@
   "id": "CVC-019",
   "system": "videosurveillance",
   "name": "Injecteur PoE",
-  "color": "#0069B8",
+  "color": "#1F6FD1",
   "file": "CVC-019-injecteur-poe.svg",
   "tintable": true
  },
