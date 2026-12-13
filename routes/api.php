@@ -246,6 +246,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('sheets/{sheet}', [SheetController::class, 'destroy']);
         Route::get('sheets/{sheet}/pdf', [SheetController::class, 'pdf']);
         Route::get('projects/{project}/doe', DoeController::class);
+        Route::get('projects/{project}/synoptic', \App\Http\Controllers\Api\V1\SynopticController::class);
 
         Route::get('dashboard', [DashboardController::class, 'show']);
         Route::put('dashboard/layout', [DashboardController::class, 'layout']);

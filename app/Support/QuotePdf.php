@@ -353,6 +353,18 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
+    /** Synoptique des bâtiments (niveaux, pièces, et au choix les équipements), en A4 paysage. Aucun prix. */
+    public static function synoptic(Project $project, ?int $buildingId, bool $withEquipment): DomPdf
+    {
+        $project->loadMissing('client');
+
+        return self::paged(Pdf::loadView('pdf.synoptic', [
+            ...self::common(Company::current()),
+            'project' => $project,
+            ...BuildingSynoptic::data($project, $buildingId, $withEquipment),
+        ])->setPaper('a4', 'landscape'));
+    }
+
     /**
      * Badges au format carte CR80 (85,6 × 54 mm) : `cards` une carte par page (imprimante à cartes),
      * `sheet` planche A4 de 10 cartes à découper.

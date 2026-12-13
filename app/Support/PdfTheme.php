@@ -27,6 +27,7 @@ final class PdfTheme
         'reception_report' => '#0e9f9a', // PV de réception : turquoise
         'contract' => '#7c3aed',         // Contrat : violet
         'doe' => '#65a30d',              // DOE : vert pomme
+        'synoptic' => '#0f766e',         // Synoptique de bâtiment : vert sarcelle
         'project_summary' => '#334155',  // Synthèse de projet : ardoise
         'internship' => '#4f46e5',       // Rapport et attestation de stage : indigo
     ];

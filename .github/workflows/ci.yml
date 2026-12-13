@@ -43,3 +43,13 @@ jobs:
 
       - name: Tests
         run: php artisan test
+
+      # Exemples de PDF écrits par certains tests (synoptique…), pour les vérifier à l'œil
+      - name: Exemples de PDF
+        if: always() && matrix.php == '8.4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-samples
+          path: storage/framework/testing/pdf-samples/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -192,3 +192,51 @@ it('met l\'avancement à jour en fonction de l\'état des équipements', functio
     $site = $this->patchJson("/api/v1/installed-systems/{$systemId}", ['auto_progress' => true])->json('data');
     expect($site['systems'][0]['progress'])->toBe(100);
 });
+
+it('édite le synoptique d\'un bâtiment en PDF, avec ou sans les équipements', function () {
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id, 'name' => 'Siège Soleya']);
+    Sanctum::actingAs($pm);
+    $site = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Tour B'])->json('data');
+    $buildingId = $site['buildings'][0]['id'];
+    $site = $this->postJson("/api/v1/buildings/{$buildingId}/levels/generate", ['basements' => 1, 'floors' => 2, 'roof' => true])->json('data');
+    $levels = collect($site['buildings'][0]['levels'])->keyBy('name');
+    $site = $this->postJson("/api/v1/levels/{$levels['RDC']['id']}/rooms", ['name' => 'Accueil'])->json('data');
+    $this->postJson("/api/v1/levels/{$levels['RDC']['id']}/rooms", ['name' => 'Local technique']);
+    $site = $this->postJson("/api/v1/levels/{$levels['R+1']['id']}/rooms", ['name' => 'Open space'])->json('data');
+    $rooms = collect($site['buildings'][0]['levels'])->flatMap(fn ($l) => $l['rooms'])->keyBy('name');
+    $video = $this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Vidéosurveillance', 'building_id' => $buildingId])->json('data.systems.0.id');
+    $fire = collect($this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Détection incendie', 'building_id' => $buildingId])->json('data.systems'))->firstWhere('name', 'Détection incendie')['id'];
+    $this->postJson("/api/v1/installed-systems/{$video}/equipment", ['name' => 'Caméra dôme', 'model' => 'DS-2CD', 'quantity' => 3, 'room_id' => $rooms['Accueil']['id'], 'status' => 'commissioned']);
+    $nvr = $this->postJson("/api/v1/installed-systems/{$video}/equipment", ['name' => 'Enregistreur 16 voies', 'room_id' => $rooms['Local technique']['id'], 'status' => 'installed'])->json('data.systems.0.equipment.1.id');
+    $this->postJson("/api/v1/installed-systems/{$video}/equipment", ['name' => 'Disque 4 To', 'parent_id' => $nvr, 'quantity' => 2, 'room_id' => $rooms['Local technique']['id']]);
+    $this->postJson("/api/v1/installed-systems/{$fire}/equipment", ['name' => 'Détecteur optique', 'quantity' => 6, 'room_id' => $rooms['Open space']['id'], 'status' => 'faulty']);
+    $this->postJson("/api/v1/installed-systems/{$fire}/equipment", ['name' => 'Déclencheur manuel', 'level_id' => $levels['SS1']['id']]);
+    $this->postJson("/api/v1/installed-systems/{$video}/equipment", ['name' => 'Caméra extérieure', 'quantity' => 2, 'status' => 'installed']);
+
+    $data = \App\Support\BuildingSynoptic::data($project->fresh(), $buildingId, true);
+    $tour = $data['buildings'][0];
+    expect(collect($tour['levels'])->pluck('name')->all())->toBe(['Terrasse', 'R+2', 'R+1', 'RDC', 'SS1'])
+        ->and($tour['ground'])->toBe(4)
+        ->and($tour['count'])->toBe(15)
+        ->and(collect($tour['levels'][3]['rooms'])->firstWhere('name', 'Accueil')['equipment'][0])->toMatchArray(['name' => 'Caméra dôme', 'quantity' => 3, 'status' => 'Mis en service'])
+        ->and($tour['levels'][4]['level_equipment'][0]['name'])->toBe('Déclencheur manuel')
+        ->and($tour['unplaced'][0])->toMatchArray(['name' => 'Caméra extérieure', 'quantity' => 2])
+        ->and(collect($tour['systems'])->pluck('count', 'name')->all())->toBe(['Vidéosurveillance' => 8, 'Détection incendie' => 7]);
+
+    $with = $this->get("/api/v1/projects/{$project->id}/synoptic?building_id={$buildingId}&equipment=1")->assertOk();
+    $without = $this->get("/api/v1/projects/{$project->id}/synoptic")->assertOk();
+    expect($with->headers->get('content-type'))->toContain('application/pdf')
+        ->and(substr($with->getContent(), 0, 4))->toBe('%PDF')
+        ->and(substr($without->getContent(), 0, 4))->toBe('%PDF');
+
+    // Exemples pour la vérification à l'œil (récupérés par l'intégration continue)
+    $dir = storage_path('framework/testing/pdf-samples');
+    @mkdir($dir, 0777, true);
+    file_put_contents("$dir/synoptique-avec-equipements.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), $buildingId, true)->output());
+    file_put_contents("$dir/synoptique-sans-equipements.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), null, false)->output());
+
+    $this->getJson("/api/v1/projects/{$project->id}/synoptic?building_id=99999")->assertJsonValidationErrors('building_id');
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->get("/api/v1/projects/{$project->id}/synoptic")->assertForbidden();
+});
