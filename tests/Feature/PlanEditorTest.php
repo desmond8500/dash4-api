@@ -89,10 +89,13 @@ it('installe la bibliothèque standard de la légende sans écraser les changeme
 
     // Pack TYTO : images SVG livrées avec l'API, rangées dans les catégories de la légende
     $dome = $this->getJson('/api/v1/plan-icons')->collect('data')->firstWhere('slug', 'tyto-cvc-001');
-    expect($dome)->toMatchArray(['name' => 'Caméra dôme', 'category' => 'Vidéosurveillance', 'symbol' => null, 'mime' => 'image/svg+xml'])
+    expect($dome)->toMatchArray(['name' => 'Caméra dôme', 'category' => 'Vidéosurveillance', 'symbol' => null, 'mime' => 'image/svg+xml', 'tintable' => true])
         ->and($dome['file_path'])->toBe("plan-icons/{$dome['id']}/file");
     $file = $this->get("/api/v1/plan-icons/{$dome['id']}/file")->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
     expect($file->streamedContent())->toContain('<svg')->not->toContain('<script');
+
+    $this->patchJson("/api/v1/plan-icons/{$dome['id']}", ['tintable' => false, 'color' => '#16a34a'])->assertJsonPath('data.tintable', false)->assertJsonPath('data.color', '#16a34a');
+    $this->patchJson("/api/v1/plan-icons/{$dome['id']}", ['tintable' => 'oui'])->assertJsonValidationErrors('tintable');
 
     $this->patchJson("/api/v1/plan-icons/{$nc2['id']}", ['name' => 'CO2 2 kg', 'code' => 'CO2'])->assertJsonPath('data.code', 'CO2');
     $this->postJson('/api/v1/plan-icons/install')->assertJsonPath('data.created', 0)->assertJsonPath('data.unchanged', $total);

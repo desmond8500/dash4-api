@@ -229,6 +229,8 @@ final class PlanIconLibrary
                 'color' => $item['color'],
                 'text_color' => null,
                 'secondary_color' => null,
+                // Pictogrammes d'une seule teinte : couleur modifiable (nuances gardées)
+                'tintable' => true,
                 // Après les symboles standard de la même catégorie
                 'position' => ($order[$item['category']] ?? 99) * 100 + 99,
             ];

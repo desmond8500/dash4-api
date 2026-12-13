@@ -134,6 +134,7 @@ class PlanIconController extends Controller
             'text_color' => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/^#[0-9a-fA-F]{3,8}$/'],
             'secondary_color' => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/^#[0-9a-fA-F]{3,8}$/'],
             'position' => ['sometimes', 'integer', 'min:0', 'max:65000'],
+            'tintable' => ['sometimes', 'boolean'],
             'file' => ['sometimes', 'file', 'max:1024', 'mimes:png,jpg,jpeg,webp,svg'],
         ], ['file.max' => "L'icône ne doit pas dépasser 1 Mo.", 'color.regex' => 'Couleur au format #rrggbb.', 'text_color.regex' => 'Couleur au format #rrggbb.', 'secondary_color.regex' => 'Couleur au format #rrggbb.'], ['name' => 'nom', 'category' => 'catégorie', 'symbol' => 'symbole', 'file' => 'image', 'code' => 'code', 'text_color' => 'couleur du texte', 'secondary_color' => 'seconde couleur']);
     }

@@ -23,6 +23,7 @@ class PlanIconResource extends JsonResource
             'position' => $this->position,
             'file_path' => $this->path ? "plan-icons/{$this->id}/file" : null,
             'mime' => $this->mime,
+            'tintable' => (bool) $this->tintable,
             'articles_count' => $this->articles_count ?? null,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
