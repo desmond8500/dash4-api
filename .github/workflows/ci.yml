@@ -43,6 +43,8 @@ jobs:
 
       - name: Tests
         run: php artisan test
+        env:
+          PDF_SAMPLES_HTML: ${{ matrix.php == '8.4' && '1' || '' }}
 
       # Exemples de PDF écrits par certains tests (synoptique…), pour les vérifier à l'œil
       - name: Exemples de PDF

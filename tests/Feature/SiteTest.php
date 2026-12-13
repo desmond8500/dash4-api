@@ -235,6 +235,12 @@ it('édite le synoptique d\'un bâtiment en PDF, avec ou sans les équipements',
     @mkdir($dir, 0777, true);
     file_put_contents("$dir/synoptique-avec-equipements.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), $buildingId, true)->output());
     file_put_contents("$dir/synoptique-sans-equipements.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), null, false)->output());
+    if (getenv('PDF_SAMPLES_HTML')) {
+        // HTML du synoptique dans le journal de la CI (vérification de la mise en page hors CI)
+        $html = view('pdf.synoptic', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'project' => $project->fresh()->load('client'),
+            ...\App\Support\BuildingSynoptic::data($project->fresh(), $buildingId, true)])->render();
+        fwrite(STDERR, "\n<<<SYNOPTIC_HTML>>>".base64_encode(gzencode($html, 9))."<<<END>>>\n");
+    }
 
     $this->getJson("/api/v1/projects/{$project->id}/synoptic?building_id=99999")->assertJsonValidationErrors('building_id');
     Sanctum::actingAs(userWithRole('technician'));
