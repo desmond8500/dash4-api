@@ -108,7 +108,9 @@ it('installe la bibliothèque standard de la légende sans écraser les changeme
     $defaults = collect(\App\Support\PlanIconLibrary::defaults());
     $pack = collect(\App\Support\PlanIconLibrary::pack());
     expect($defaults->pluck('slug')->merge($pack->pluck('slug'))->duplicates())->toBeEmpty()
-        ->and($pack)->toHaveCount(87)
+        ->and($pack)->toHaveCount(122)
+        ->and($pack->firstWhere('code', 'EXT-1001'))->toMatchArray(['category' => 'Extincteurs', 'tintable' => false])
+        ->and($pack->firstWhere('code', 'SON-1001'))->toMatchArray(['category' => 'Sonorisation', 'tintable' => true])
         ->and($pack->every(fn ($i) => is_file(base_path(\App\Support\PlanIconLibrary::PACK_DIR.'/'.$i['file'])) && $i['category'] !== 'Autres'))->toBeTrue()
         ->and($defaults->every(fn ($d) => mb_strlen($d['code'] ?? '') <= 6 && in_array($d['symbol'], \App\Models\PlanIcon::SYMBOLS, true)))->toBeTrue();
 });

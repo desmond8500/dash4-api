@@ -35,7 +35,7 @@ final class PlanIconLibrary
     /** Ordre des catégories dans la bibliothèque et dans les légendes. */
     public const CATEGORIES = [
         'Détection incendie', 'Extincteurs', 'Évacuation et signalisation', 'Vidéosurveillance', 'Contrôle d\'accès',
-        'Intrusion', 'RIA et colonnes', 'Réseau et courants faibles',
+        'Intrusion', 'RIA et colonnes', 'Réseau et courants faibles', 'Sonorisation',
     ];
 
     /**
@@ -179,6 +179,16 @@ final class PlanIconLibrary
         'controle-acces' => 'Contrôle d\'accès',
         'intrusion' => 'Intrusion',
         'reseau-it' => 'Réseau et courants faibles',
+        'baes' => 'Évacuation et signalisation',
+        'lutte-incendie' => 'Extincteurs',
+        'sonorisation' => 'Sonorisation',
+    ];
+
+    /** Icônes rangées ailleurs que leur système. */
+    private const PACK_CATEGORY_OVERRIDES = [
+        'INC-1009' => 'RIA et colonnes',
+        'INC-1011' => 'RIA et colonnes',
+        'INC-1012' => 'RIA et colonnes',
     ];
 
     public const PACK_DIR = 'resources/plan-icons/tyto';
@@ -186,7 +196,7 @@ final class PlanIconLibrary
     /**
      * Pack d'icônes TYTO (pictogrammes SVG des maquettes, une couleur par système), livré avec l'API.
      *
-     * @return list<array{slug: string, code: string, name: string, category: string, color: string, file: string}>
+     * @return list<array{slug: string, code: string, name: string, category: string, color: string, file: string, tintable: bool}>
      */
     public static function pack(): array
     {
@@ -196,9 +206,11 @@ final class PlanIconLibrary
             'slug' => 'tyto-'.strtolower($i['id']),
             'code' => $i['id'],
             'name' => $i['name'],
-            'category' => self::PACK_CATEGORIES[$i['system']] ?? 'Autres',
+            'category' => self::PACK_CATEGORY_OVERRIDES[$i['id']] ?? self::PACK_CATEGORIES[$i['system']] ?? 'Autres',
             'color' => $i['color'],
             'file' => $i['file'],
+            // Une seule teinte : couleur modifiable ; plusieurs couleurs qui ont un sens (extincteurs, RIA…) : image telle quelle
+            'tintable' => (bool) ($i['tintable'] ?? true),
         ], $catalogue);
     }
 
@@ -238,8 +250,7 @@ final class PlanIconLibrary
                 'color' => $item['color'],
                 'text_color' => null,
                 'secondary_color' => null,
-                // Pictogrammes d'une seule teinte : couleur modifiable (nuances gardées)
-                'tintable' => true,
+                'tintable' => $item['tintable'],
                 // Après les symboles standard de la même catégorie
                 'position' => ($order[$item['category']] ?? 99) * 100 + 99,
             ];
