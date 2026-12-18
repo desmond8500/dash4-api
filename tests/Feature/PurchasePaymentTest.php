@@ -132,3 +132,15 @@ it('ne réceptionne qu\'une fois une réception envoyée deux fois depuis le mob
         ->and($again['lines'][0]['received_quantity'])->toEqual(2)
         ->and($article->refresh()->quantity)->toEqual(2);
 });
+
+it('laisse le magasinier joindre la photo de la facture fournisseur', function () {
+    \Illuminate\Support\Facades\Storage::fake(\App\Models\Document::DISK);
+    Sanctum::actingAs(userWithRole('accountant'));
+    $purchase = orderedPurchase();
+
+    Sanctum::actingAs(userWithRole('storekeeper'));
+    $this->post("/api/v1/purchases/{$purchase['id']}/documents", [
+        'file' => \Illuminate\Http\UploadedFile::fake()->image('facture.jpg'),
+        'name' => 'Facture fournisseur',
+    ])->assertCreated()->assertJsonPath('data.name', 'Facture fournisseur');
+});

@@ -139,12 +139,16 @@ final class Attachable
         Gate::forUser($user)->authorize(self::addAbility($parent), $parent);
     }
 
-    /** Droit d'ajouter sur la fiche : les personnes affectées à une tâche, le conducteur d'un véhicule (photos). */
+    /**
+     * Droit d'ajouter sur la fiche : les personnes affectées à une tâche, le conducteur d'un véhicule (photos),
+     * le magasinier qui réceptionne un achat (facture fournisseur).
+     */
     private static function addAbility(Model $parent): string
     {
         return match (true) {
             $parent instanceof Task => 'progress',
             $parent instanceof Vehicle => 'addPhotos',
+            $parent instanceof Purchase => 'attach',
             default => 'update',
         };
     }

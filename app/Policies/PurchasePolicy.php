@@ -45,6 +45,12 @@ class PurchasePolicy
         return $user->can('purchases.update') && $user->can('costs.view');
     }
 
+    /** Joindre une note, un lien ou un document (facture fournisseur) : qui modifie l'achat, ou le magasinier qui le réceptionne. */
+    public function attach(User $user, Purchase $purchase): bool
+    {
+        return $this->update($user, $purchase) || $this->receive($user, $purchase);
+    }
+
     public function receive(User $user, Purchase $purchase): bool
     {
         return $user->can('purchases.receive');
