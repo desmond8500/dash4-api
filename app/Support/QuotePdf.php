@@ -267,6 +267,21 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
+    /** Demande de prix au fournisseur : lignes sans prix (colonnes prix et délai à remplir). */
+    public static function priceRequest(Purchase $purchase): DomPdf
+    {
+        $purchase->load(['provider', 'project', 'lines']);
+        $company = Company::current();
+        $signatureOn = $company->signatureSettings()['purchase_order'] ?? true;
+
+        return self::paged(Pdf::loadView('pdf.price_request', [
+            ...self::common($company),
+            'purchase' => $purchase,
+            'signature' => $signatureOn ? self::dataUri('local', $company->signature_path) : null,
+            'stamp' => $signatureOn ? self::dataUri('local', $company->stamp_path) : null,
+        ])->setPaper('a4'));
+    }
+
     /** Rapport d'intervention : sections, intervenants et photos (12 au plus). */
     public static function journal(Journal $journal): DomPdf
     {

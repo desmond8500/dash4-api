@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Purchase;
+use App\Models\PurchasePayment;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 
@@ -23,6 +24,7 @@ final class AccountingExport
         'credit_notes' => 'Avoirs',
         'expenses' => 'Dépenses validées',
         'purchases' => 'Achats reçus',
+        'purchase_payments' => 'Paiements fournisseurs',
         'transactions' => 'Transactions',
         'fec' => 'Journal des écritures (FEC)',
     ];
@@ -63,9 +65,16 @@ final class AccountingExport
                 ]),
             ],
             'purchases' => [
-                ['Numéro', 'Reçu le', 'Fournisseur', 'Titre', 'Hors taxes', 'TVA', 'Total'],
+                ['Numéro', 'Reçu le', 'Fournisseur', 'Titre', 'Hors taxes', 'TVA', 'Total', 'Payé', 'Reste'],
                 $this->purchases()->get()->map(fn (Purchase $p) => [
                     $p->number, $d($p->received_at), $p->provider?->name, $p->title, $p->subtotal, $p->tax_amount, $p->total,
+                    $p->paid_amount, $p->remainingAmount(),
+                ]),
+            ],
+            'purchase_payments' => [
+                ['Date', 'Achat', 'Fournisseur', 'Mode', 'Référence', 'Montant'],
+                $this->purchasePayments()->get()->map(fn (PurchasePayment $p) => [
+                    $d($p->paid_at), $p->purchase?->number, $p->purchase?->provider?->name, $p->method->label(), $p->reference, $p->amount,
                 ]),
             ],
             'transactions' => [
@@ -84,7 +93,7 @@ final class AccountingExport
 
     /**
      * Écritures en partie double, chaque pièce équilibrée : ventes (factures, avoirs), trésorerie
-     * (paiements reçus, transactions), achats reçus et dépenses validées.
+     * (paiements reçus, paiements fournisseurs, transactions), achats reçus et dépenses validées.
      *
      * @return list<list<string>>
      */
@@ -140,6 +149,13 @@ final class AccountingExport
                 [$a['suppliers'], 'Fournisseurs', 'F'.$p->provider_id, $p->provider?->name, 0, $p->total],
             ]);
         }
+        foreach ($this->purchasePayments()->get() as $p) {
+            [$account, $accountLabel] = $cash($p->method->value);
+            $add('BQ', 'Trésorerie', $p->paid_at, (string) $p->purchase?->number, "Paiement fournisseur {$p->purchase?->number}", [
+                [$a['suppliers'], 'Fournisseurs', 'F'.$p->purchase?->provider_id, $p->purchase?->provider?->name, $p->amount, 0],
+                [$account, $accountLabel, null, null, 0, $p->amount],
+            ]);
+        }
         foreach ($this->expenses()->get() as $e) {
             [$account, $accountLabel] = $cash($e->payment_method?->value);
             $add('OD', 'Dépenses', $e->spent_at, 'DEP-'.$e->id, $e->label, [
@@ -176,6 +192,12 @@ final class AccountingExport
     {
         return InvoicePayment::query()->whereBetween('paid_at', [$this->from->toDateString(), $this->to->toDateString()])
             ->with('invoice.client:id,name')->orderBy('paid_at');
+    }
+
+    private function purchasePayments(): \Illuminate\Database\Eloquent\Builder
+    {
+        return PurchasePayment::query()->whereBetween('paid_at', [$this->from->toDateString(), $this->to->toDateString()])
+            ->with(['purchase' => fn ($q) => $q->withTrashed()->with('provider:id,name')])->orderBy('paid_at');
     }
 
     private function creditNotes(): \Illuminate\Database\Eloquent\Builder

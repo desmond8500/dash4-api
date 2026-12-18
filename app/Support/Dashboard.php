@@ -215,6 +215,11 @@ final class Dashboard
         return [
             'drafts' => Purchase::query()->where('status', 'draft')->count(),
             'awaiting' => Purchase::query()->whereIn('status', ['ordered', 'partially_received'])->count(),
+            'price_requests' => Purchase::query()->where('status', 'price_request')->count(),
+            ...($user->can('costs.view') ? [
+                'to_pay' => (int) Purchase::query()->whereIn('status', ['ordered', 'partially_received', 'received'])
+                    ->where('payment_status', '!=', 'paid')->sum(\Illuminate\Support\Facades\DB::raw('total - paid_amount')),
+            ] : []),
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\PaymentMethod;
 use App\Enums\PurchaseStatus;
 use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
@@ -9,6 +10,9 @@ use App\Http\Resources\PurchaseResource;
 use App\Models\Article;
 use App\Models\Purchase;
 use App\Models\PurchaseLine;
+use App\Models\PurchasePayment;
+use App\Models\PurchaseReception;
+use App\Support\DocumentMailer;
 use App\Support\DocumentNumber;
 use App\Support\QuotePdf;
 use App\Support\Settings;
@@ -19,30 +23,35 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
 use Symfony\Component\HttpFoundation\Response;
 use App\Support\PdfName;
 
 /**
- * Achats : brouillon → commandé → reçu en partie → reçu (ou annulé).
+ * Achats : brouillon → (demande de prix) → commandé → reçu en partie → reçu (ou annulé).
+ * Paiements au fournisseur : plusieurs règlements par achat commandé, comptés dans le bilan.
  * À la réception, les lignes liées à un article entrent en stock, et le coût de l'article
  * prend le dernier prix d'achat (au choix).
  */
 class PurchaseController extends Controller
 {
-    public const FULL = ['provider', 'project:id,name', 'lines.article', 'lines.quoteLine.section.quote:id,number,title', 'receptions.receiver:id,firstname,lastname', 'creator:id,firstname,lastname'];
+    public const FULL = ['provider', 'project:id,name', 'lines.article', 'lines.quoteLine.section.quote:id,number,title', 'receptions.receiver:id,firstname,lastname', 'payments.creator:id,firstname,lastname', 'emails.sender:id,firstname,lastname', 'creator:id,firstname,lastname'];
 
-    /** GET /api/v1/purchases — filtres : status (liste), open=1 (à recevoir), provider_id, project_id, search. */
+    /** GET /api/v1/purchases — filtres : status (liste), open=1 (à recevoir), payment_status (liste), unpaid=1 (commandés pas soldés), provider_id, project_id, search. */
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Purchase::class);
         $query = Purchase::query()->visibleTo($request->user())->with(['provider:id,name', 'project:id,name'])
             ->when($request->filled('status'), fn ($q) => $q->whereIn('status', explode(',', (string) $request->string('status'))))
             ->when($request->boolean('open'), fn ($q) => $q->whereIn('status', [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value]))
+            ->when($request->filled('payment_status'), fn ($q) => $q->whereIn('payment_status', explode(',', (string) $request->string('payment_status'))))
+            ->when($request->boolean('unpaid'), fn ($q) => $q->whereIn('status', [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value, PurchaseStatus::Received->value])
+                ->where('payment_status', '!=', 'paid'))
             ->when($request->filled('provider_id'), fn ($q) => $q->where('provider_id', $request->integer('provider_id')))
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->integer('project_id')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%'.$request->string('search').'%';
-                $q->where(fn ($w) => $w->where('number', 'like', $term)->orWhere('title', 'like', $term)
+                $q->where(fn ($w) => $w->where('number', 'like', $term)->orWhere('price_request_number', 'like', $term)->orWhere('title', 'like', $term)
                     ->orWhereHas('provider', fn ($p) => $p->where('name', 'like', $term)));
             })
             ->latest('id');
@@ -104,7 +113,7 @@ class PurchaseController extends Controller
         return $this->full($purchase);
     }
 
-    /** PATCH /api/v1/purchases/{id} — brouillon : tout ; ensuite : date prévue et notes. */
+    /** PATCH /api/v1/purchases/{id} — brouillon ou demande de prix : tout ; ensuite : date prévue et notes. */
     public function update(Request $request, Purchase $purchase): PurchaseResource
     {
         $this->authorize('update', $purchase);
@@ -113,7 +122,7 @@ class PurchaseController extends Controller
             ...$this->headerRules(),
         ], [], $this->attributes());
         if (array_diff(array_keys($data), ['expected_at', 'notes']) !== []) {
-            $this->ensureDraft($purchase);
+            $this->ensureEditable($purchase);
         }
         $purchase->update($data);
         $purchase->recalculate();
@@ -124,7 +133,7 @@ class PurchaseController extends Controller
     public function addLine(Request $request, Purchase $purchase): PurchaseResource
     {
         $this->authorize('update', $purchase);
-        $this->ensureDraft($purchase);
+        $this->ensureEditable($purchase);
         $data = $request->validate($this->lineRules('', true), [], $this->attributes());
         $this->ensureCanSetCosts($request, [$data]);
         $purchase->lines()->create([...$this->fromArticle($data, $request), 'position' => (int) $purchase->lines()->max('position') + 1]);
@@ -137,7 +146,7 @@ class PurchaseController extends Controller
     {
         $purchase = Purchase::findOrFail($line->purchase_id);
         $this->authorize('update', $purchase);
-        $this->ensureDraft($purchase);
+        $this->ensureEditable($purchase);
         $data = $request->validate($this->lineRules('', false), [], $this->attributes());
         $this->ensureCanSetCosts($request, [$data]);
         $line->update($data);
@@ -150,18 +159,36 @@ class PurchaseController extends Controller
     {
         $purchase = Purchase::findOrFail($line->purchase_id);
         $this->authorize('update', $purchase);
-        $this->ensureDraft($purchase);
+        $this->ensureEditable($purchase);
         $line->delete();
         $purchase->recalculate();
 
         return $this->full($purchase);
     }
 
-    /** POST /api/v1/purchases/{id}/order — commande passée au fournisseur (`ordered_at`, aujourd'hui par défaut). */
+    /**
+     * POST /api/v1/purchases/{id}/price-request — le brouillon devient une demande de prix (numéro DP-…) :
+     * PDF sans prix à envoyer au fournisseur, puis on saisit les prix reçus et on commande.
+     */
+    public function priceRequest(Purchase $purchase): PurchaseResource
+    {
+        $this->authorize('order', $purchase);
+        abort_unless($purchase->isDraft(), 422, "Cet achat est « {$purchase->status->label()} » : seul un brouillon devient une demande de prix.");
+        abort_if($purchase->lines()->doesntExist(), 422, 'Ajoutez au moins une ligne avant de demander les prix.');
+        $purchase->forceFill([
+            'status' => PurchaseStatus::PriceRequest,
+            'price_request_number' => $purchase->price_request_number ?? DocumentNumber::next('price_request'),
+            'price_requested_at' => now()->toDateString(),
+        ])->save();
+
+        return $this->full($purchase);
+    }
+
+    /** POST /api/v1/purchases/{id}/order — commande passée au fournisseur (`ordered_at`, aujourd'hui par défaut), depuis un brouillon ou une demande de prix. */
     public function order(Request $request, Purchase $purchase): PurchaseResource
     {
         $this->authorize('order', $purchase);
-        $this->ensureDraft($purchase);
+        abort_unless($purchase->isEditable(), 422, "Cet achat est « {$purchase->status->label()} » : il ne se commande plus.");
         $data = $request->validate(['ordered_at' => ['sometimes', 'date'], 'expected_at' => ['sometimes', 'nullable', 'date']], [], $this->attributes());
         abort_if($purchase->lines()->doesntExist(), 422, 'Ajoutez au moins une ligne avant de commander.');
         $purchase->forceFill([
@@ -238,11 +265,12 @@ class PurchaseController extends Controller
         return $this->full($purchase);
     }
 
-    /** POST /api/v1/purchases/{id}/cancel — seulement si rien n'a été reçu. */
+    /** POST /api/v1/purchases/{id}/cancel — seulement si rien n'a été reçu ni payé. */
     public function cancel(Purchase $purchase): PurchaseResource
     {
         $this->authorize('order', $purchase);
-        abort_unless(in_array($purchase->status, [PurchaseStatus::Draft, PurchaseStatus::Ordered], true), 422, "Cet achat est « {$purchase->status->label()} » : il ne s'annule plus.");
+        abort_unless(in_array($purchase->status, [PurchaseStatus::Draft, PurchaseStatus::PriceRequest, PurchaseStatus::Ordered], true), 422, "Cet achat est « {$purchase->status->label()} » : il ne s'annule plus.");
+        abort_if($purchase->paid_amount > 0, 422, 'Des paiements sont enregistrés sur cet achat : supprimez-les avant de l\'annuler.');
         $purchase->forceFill(['status' => PurchaseStatus::Cancelled])->save();
 
         return $this->full($purchase);
@@ -250,11 +278,16 @@ class PurchaseController extends Controller
 
     /**
      * POST /api/v1/purchases/{id}/receive — `lines` : [{id, quantity}] (absent : tout le reste),
-     * `received_at`, `note`, `update_costs` (oui par défaut : le coût des articles prend le prix d'achat).
+     * `received_at`, `note`, `update_costs` (oui par défaut : le coût des articles prend le prix d'achat),
+     * `client_uuid` (mobile) : une réception déjà enregistrée n'est pas refaite.
      */
     public function receive(Request $request, Purchase $purchase): PurchaseResource
     {
         $this->authorize('receive', $purchase);
+        $uuid = $request->validate(['client_uuid' => ['nullable', 'uuid']])['client_uuid'] ?? null;
+        if ($uuid && PurchaseReception::query()->where('client_uuid', $uuid)->exists()) {
+            return $this->full($purchase);
+        }
         abort_unless($purchase->status->receivable(), 422, $purchase->isDraft()
             ? 'Commandez cet achat avant de le réceptionner.'
             : "Cet achat est « {$purchase->status->label()} » : rien à réceptionner.");
@@ -267,7 +300,7 @@ class PurchaseController extends Controller
             'update_costs' => ['sometimes', 'boolean'],
         ], [], ['lines.*.quantity' => 'quantité reçue', 'received_at' => 'date de réception']);
 
-        DB::transaction(function () use ($purchase, $data, $request) {
+        DB::transaction(function () use ($purchase, $data, $request, $uuid) {
             $lines = $purchase->lines()->lockForUpdate()->get()->keyBy('id');
             $wanted = isset($data['lines'])
                 ? collect($data['lines'])->mapWithKeys(fn ($l) => [$l['id'] => (float) $l['quantity']])
@@ -297,7 +330,7 @@ class PurchaseController extends Controller
                 }
             }
 
-            $purchase->receptions()->create(['received_at' => $at, 'lines' => $received, 'note' => $data['note'] ?? null, 'received_by' => $request->user()->id]);
+            $purchase->receptions()->create(['client_uuid' => $uuid, 'received_at' => $at, 'lines' => $received, 'note' => $data['note'] ?? null, 'received_by' => $request->user()->id]);
             $complete = $purchase->lines()->get()->every(fn (PurchaseLine $l) => $l->remaining() <= 0);
             $purchase->forceFill([
                 'status' => $complete ? PurchaseStatus::Received : PurchaseStatus::PartiallyReceived,
@@ -316,16 +349,121 @@ class PurchaseController extends Controller
         return response()->json(['message' => 'Brouillon d\'achat supprimé.']);
     }
 
-    /** GET /api/v1/purchases/{id}/pdf — bon de commande (montants avec costs.view). */
+    /**
+     * GET /api/v1/purchases/{id}/pdf — bon de commande (montants : costs.view) ;
+     * `document=price_request` : demande de prix, sans prix.
+     */
     public function pdf(Request $request, Purchase $purchase): Response
     {
         $this->authorize('view', $purchase);
-        abort_unless($request->user()->can('costs.view'), 403, "Vous n'avez pas accès aux prix d'achat.");
-        $pdf = QuotePdf::purchaseOrder($purchase);
-
-        $name = PdfName::purchase($purchase->loadMissing('provider'));
+        if ($request->query('document') === 'price_request') {
+            abort_unless($purchase->price_request_number, 422, "Cet achat n'a pas de demande de prix.");
+            $pdf = QuotePdf::priceRequest($purchase);
+            $name = PdfName::priceRequest($purchase->loadMissing(['provider', 'project']));
+        } else {
+            abort_unless($request->user()->can('costs.view'), 403, "Vous n'avez pas accès aux prix d'achat.");
+            $pdf = QuotePdf::purchaseOrder($purchase);
+            $name = PdfName::purchase($purchase->loadMissing('provider'));
+        }
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
+    }
+
+    /**
+     * GET /api/v1/purchases/{id}/email-draft?document=price_request|purchase_order — e-mail proposé au fournisseur :
+     * adresse du fournisseur, objet, texte, signatures de l'expéditeur.
+     */
+    public function emailDraft(Request $request, Purchase $purchase): JsonResponse
+    {
+        $this->authorize('order', $purchase);
+        $document = $this->mailDocument($request, $purchase);
+        $provider = $purchase->provider;
+        $draft = $document === 'price_request'
+            ? DocumentMailer::draft(null, $request->user(), "Demande de prix {$purchase->price_request_number}".($purchase->title ? " — {$purchase->title}" : ''),
+                "Bonjour,\n\nPourriez-vous nous faire parvenir vos meilleurs prix et délais de livraison pour les articles de la demande de prix ci-jointe ({$purchase->price_request_number}) ?\n\nMerci d'avance.")
+            : DocumentMailer::draft(null, $request->user(), "Bon de commande {$purchase->number}".($purchase->title ? " — {$purchase->title}" : ''),
+                "Bonjour,\n\nVeuillez trouver ci-joint notre bon de commande {$purchase->number}"
+                    .($purchase->expected_at ? ", pour une livraison souhaitée le {$purchase->expected_at->format('d/m/Y')}" : '')
+                    .".\n\nMerci de nous confirmer sa bonne réception et le délai de livraison.");
+        $draft['suggestions'] = collect([$provider?->email])->filter()
+            ->map(fn ($email) => ['email' => $email, 'name' => $provider->contact_name ?: $provider->name, 'label' => $provider->name])->values();
+
+        return response()->json(['data' => $draft]);
+    }
+
+    /** POST /api/v1/purchases/{id}/send — `document` (price_request | purchase_order), `to`, `cc`, `subject`, `message`, `signature_id` : envoi au fournisseur, PDF joint. */
+    public function send(Request $request, Purchase $purchase): PurchaseResource
+    {
+        $this->authorize('order', $purchase);
+        $document = $this->mailDocument($request, $purchase);
+        $data = DocumentMailer::validate($request);
+        $purchase->loadMissing(['provider', 'project']);
+        $files = $document === 'price_request'
+            ? [['name' => PdfName::priceRequest($purchase), 'data' => QuotePdf::priceRequest($purchase)->output()]]
+            : [['name' => PdfName::purchase($purchase), 'data' => QuotePdf::purchaseOrder($purchase)->output()]];
+
+        DocumentMailer::send($purchase, $data, $files, $request->user(),
+            $document === 'price_request' ? "Demande de prix {$purchase->price_request_number}" : "Bon de commande {$purchase->number}");
+
+        return $this->full($purchase);
+    }
+
+    /**
+     * POST /api/v1/purchases/{id}/payments — règlement au fournisseur : `amount` (au plus le reste à payer),
+     * `paid_at` (aujourd'hui par défaut), `method`, `reference`, `note`, `client_uuid`.
+     */
+    public function addPayment(Request $request, Purchase $purchase): PurchaseResource
+    {
+        $this->authorize('pay', $purchase);
+        abort_unless($purchase->status->payable(), 422, $purchase->status === PurchaseStatus::Cancelled
+            ? 'Cet achat est annulé.'
+            : 'Commandez cet achat avant d\'enregistrer un paiement.');
+        if ($request->filled('client_uuid') && PurchasePayment::withTrashed()->where('client_uuid', $request->string('client_uuid'))->exists()) {
+            return $this->full($purchase);
+        }
+        $remaining = $purchase->remainingAmount();
+        abort_if($remaining <= 0, 422, 'Cet achat est déjà entièrement payé.');
+        $data = $request->validate([
+            'client_uuid' => ['nullable', 'uuid'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.$remaining],
+            'paid_at' => ['sometimes', 'date', 'before_or_equal:today'],
+            'method' => ['required', new Enum(PaymentMethod::class)],
+            'reference' => ['nullable', 'string', 'max:255'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ], ['amount.max' => 'Le paiement dépasse le reste à payer (:max).'], [
+            'amount' => 'montant', 'paid_at' => 'date', 'method' => 'mode de paiement', 'reference' => 'référence',
+        ]);
+
+        $payment = new PurchasePayment([...$data, 'paid_at' => $data['paid_at'] ?? now()->toDateString()]);
+        $payment->created_by = $request->user()->id;
+        $purchase->payments()->save($payment);
+        $purchase->refreshPayments();
+
+        return $this->full($purchase);
+    }
+
+    public function removePayment(PurchasePayment $payment): PurchaseResource
+    {
+        $purchase = Purchase::withTrashed()->findOrFail($payment->purchase_id);
+        $this->authorize('pay', $purchase);
+        $payment->delete();
+        $purchase->refreshPayments();
+
+        return $this->full($purchase);
+    }
+
+    private function mailDocument(Request $request, Purchase $purchase): string
+    {
+        $document = $request->input('document', $purchase->status === PurchaseStatus::PriceRequest ? 'price_request' : 'purchase_order');
+        abort_unless(in_array($document, ['price_request', 'purchase_order'], true), 422, 'Document inconnu.');
+        if ($document === 'price_request') {
+            abort_unless($purchase->price_request_number, 422, "Cet achat n'a pas de demande de prix.");
+        } else {
+            abort_if($purchase->isEditable() || $purchase->status === PurchaseStatus::Cancelled, 422, 'Commandez cet achat avant d\'envoyer le bon de commande.');
+            abort_unless($request->user()->can('costs.view'), 403, "Vous n'avez pas accès aux prix d'achat.");
+        }
+
+        return $document;
     }
 
     /** Ligne choisie dans le stock : désignation, référence, unité et coût de l'article, sauf ce qui est envoyé. */
@@ -351,9 +489,9 @@ class PurchaseController extends Controller
         abort_if($withCost && ! $request->user()->can('costs.view'), 403, "Vous ne pouvez pas saisir les prix d'achat : le comptable les complétera.");
     }
 
-    private function ensureDraft(Purchase $purchase): void
+    private function ensureEditable(Purchase $purchase): void
     {
-        abort_unless($purchase->isDraft(), 422, "Cet achat est « {$purchase->status->label()} » : ses lignes ne se modifient plus.");
+        abort_unless($purchase->isEditable(), 422, "Cet achat est « {$purchase->status->label()} » : ses lignes ne se modifient plus.");
     }
 
     private function headerRules(): array

@@ -39,6 +39,12 @@ class PurchasePolicy
         return $user->can('purchases.update');
     }
 
+    /** Enregistrer ou supprimer un paiement au fournisseur : le comptable (purchases.update avec les prix d'achat). */
+    public function pay(User $user, Purchase $purchase): bool
+    {
+        return $user->can('purchases.update') && $user->can('costs.view');
+    }
+
     public function receive(User $user, Purchase $purchase): bool
     {
         return $user->can('purchases.receive');

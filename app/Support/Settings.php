@@ -29,6 +29,7 @@ final class Settings
             'credit_note' => 'AV-{YYYY}-{####}',
             'delivery_note' => 'BL-{YYYY}-{####}',
             'purchase_order' => 'BC-{YYYY}-{####}',
+            'price_request' => 'DP-{YYYY}-{####}',
             'contract' => 'CTR-{YYYY}-{####}',
         ],
     ];
@@ -39,6 +40,7 @@ final class Settings
         'credit_note' => 'Avoirs',
         'delivery_note' => 'Bons de livraison',
         'purchase_order' => 'Bons de commande',
+        'price_request' => 'Demandes de prix',
         'contract' => 'Contrats',
     ];
 

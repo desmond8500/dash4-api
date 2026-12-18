@@ -408,7 +408,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('purchases/{purchase}/lines', [PurchaseController::class, 'addLine']);
         Route::patch('purchase-lines/{line}', [PurchaseController::class, 'updateLine']);
         Route::delete('purchase-lines/{line}', [PurchaseController::class, 'removeLine']);
+        Route::post('purchases/{purchase}/price-request', [PurchaseController::class, 'priceRequest']);
         Route::post('purchases/{purchase}/order', [PurchaseController::class, 'order']);
+        Route::get('purchases/{purchase}/email-draft', [PurchaseController::class, 'emailDraft']);
+        Route::post('purchases/{purchase}/send', [PurchaseController::class, 'send']);
+        Route::post('purchases/{purchase}/payments', [PurchaseController::class, 'addPayment']);
+        Route::delete('purchase-payments/{payment}', [PurchaseController::class, 'removePayment']);
         Route::post('purchases/{purchase}/cancel', [PurchaseController::class, 'cancel']);
         Route::post('purchases/{purchase}/merge', [PurchaseController::class, 'merge']);
         Route::post('purchases/{purchase}/receive', [PurchaseController::class, 'receive']);

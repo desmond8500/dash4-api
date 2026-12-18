@@ -94,6 +94,11 @@ final class PdfName
         return self::named($purchase->ordered_at, 'Bon de commande', [$purchase->project?->name, $purchase->title, $purchase->provider?->name]);
     }
 
+    public static function priceRequest(Purchase $purchase): string
+    {
+        return self::named($purchase->price_requested_at, 'Demande de prix', [$purchase->project?->name, $purchase->title, $purchase->provider?->name]);
+    }
+
     /** Document tiré d'un projet (Résumé, DOE, Badges…) : daté du jour de sa génération. */
     public static function project(Project $project, string $type, ?\DateTimeInterface $date = null): string
     {

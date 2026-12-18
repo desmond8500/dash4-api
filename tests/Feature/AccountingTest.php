@@ -95,7 +95,7 @@ it('alimente une caisse et calcule son solde', function () {
     $this->getJson("/api/v1/expense-spaces/{$space['id']}")->assertForbidden();
 });
 
-it('fait le bilan : paiements de factures, dépenses validées, achats reçus, transactions', function () {
+it('fait le bilan : paiements de factures, dépenses validées, paiements aux fournisseurs, transactions', function () {
     Sanctum::actingAs(userWithRole('admin'));
     $client = Client::factory()->create();
     $project = Project::factory()->create(['client_id' => $client->id]);
@@ -107,13 +107,14 @@ it('fait le bilan : paiements de factures, dépenses validées, achats reçus, t
     $this->postJson("/api/v1/invoices/{$invoice['id']}/issue");
     $this->postJson("/api/v1/invoices/{$invoice['id']}/payments", ['amount' => 150000, 'method' => 'wave']);
 
-    // Sorties : dépense validée, dépense à valider (ne compte pas), achat reçu avec TVA, transaction
+    // Sorties : dépense validée, dépense à valider (ne compte pas), paiement d'un achat (la réception ne compte pas), transaction
     $this->postJson('/api/v1/expenses', ['label' => 'Carburant', 'amount' => 20000, 'spent_at' => now()->toDateString(), 'project_id' => $project->id]);
     Expense::forceCreate(['label' => 'En attente', 'amount' => 99999, 'spent_at' => now(), 'status' => 'submitted']);
     $purchase = $this->postJson('/api/v1/purchases', ['provider_id' => Provider::factory()->create()->id, 'tax_mode' => 'vat',
         'lines' => [['designation' => 'Câble', 'quantity' => 10, 'unit_cost' => 5000]]])->json('data');
     $this->postJson("/api/v1/purchases/{$purchase['id']}/order");
     $this->postJson("/api/v1/purchases/{$purchase['id']}/receive", ['lines' => [['id' => $purchase['lines'][0]['id'], 'quantity' => 4]]]);
+    $this->postJson("/api/v1/purchases/{$purchase['id']}/payments", ['amount' => 23600, 'method' => 'bank_transfer'])->assertOk();
     $this->postJson('/api/v1/transactions', ['direction' => 'out', 'label' => 'Loyer bureau', 'amount' => 100000, 'transacted_at' => now()->toDateString()])->assertCreated();
     $this->postJson('/api/v1/transactions', ['direction' => 'in', 'label' => 'Apport', 'amount' => 500000, 'transacted_at' => now()->toDateString()])->assertCreated();
 

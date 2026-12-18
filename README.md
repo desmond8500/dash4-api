@@ -102,13 +102,16 @@ Le cahier des charges, le modèle de données, les profils et le périmètre son
 | POST DELETE PUT | `/api/v1/articles/{id}/image`, `/dependencies` | image, articles liés |
 | POST | `/api/v1/delivery-notes/{id}/release`, `/restock` | bordereau livré : sortie du stock (tout ou rien) ; annulation |
 | GET POST PATCH DELETE | `/api/v1/purchases…`, `/purchase-lines/{id}` | `purchases.*` — bon de commande `BC-2026-0001`, `low_stock=1` |
-| POST | `/api/v1/purchases/{id}/order`, `/cancel`, `/receive` | commander, annuler, réceptionner (`purchases.receive`, partiel possible, coût mis à jour) |
+| POST | `/api/v1/purchases/{id}/order`, `/cancel`, `/receive` | commander, annuler, réceptionner (`purchases.receive`, partiel possible, coût mis à jour, `client_uuid` pour le mobile) |
+| POST | `/api/v1/purchases/{id}/price-request` | brouillon → demande de prix `DP-2026-0001` ; lignes modifiables pour saisir les prix reçus, puis `/order` |
+| GET POST | `/api/v1/purchases/{id}/email-draft`, `/send` | e-mail au fournisseur, `document=price_request` (PDF sans prix) ou `purchase_order` ; PDF : `/pdf?document=price_request` |
+| POST DELETE | `/api/v1/purchases/{id}/payments`, `/purchase-payments/{id}` | paiements au fournisseur (`purchases.update` + `costs.view`), plusieurs par achat, statut Non payé / Payé en partie / Payé |
 
 | GET POST PATCH DELETE | `/api/v1/expenses…` | `accounting.*` (tout) ou `accounting.*.own` (ses dépenses et ses caisses) — filtres `status`, `mine`, `to_reimburse`, `expense_space_id`, `project_id`, `quote_id`, `from`, `to` ; `file` = justificatif |
 | POST | `/api/v1/expenses/{id}/approve`, `/reject` (`reason`), `/reimburse`, `/receipt` | `accounting.update` — dépense du comptable validée d'office |
 | GET POST PATCH DELETE | `/api/v1/expense-spaces…`, `/expense-spaces/{id}/fundings` | caisses : membres, versements, solde (versé − dépenses non avancées et non refusées) |
 | GET POST PATCH DELETE | `/api/v1/expense-categories`, `/transactions` | catégories ; transactions saisies à la main (`direction` in / out) |
-| GET | `/api/v1/accounting/summary`, `/accounting/ledger` | `accounting.view` — bilan (`from`, `to`, `project_id`) : paiements de factures, dépenses validées, achats reçus (TVA comprise), transactions |
+| GET | `/api/v1/accounting/summary`, `/accounting/ledger` | `accounting.view` — bilan (`from`, `to`, `project_id`) : paiements de factures, dépenses validées, paiements aux fournisseurs, transactions |
 
 | GET POST PATCH DELETE | `/api/v1/storage-locations` | emplacements du stock (nombre d'articles et de pièces) ; articles : `storage_location_id` |
 | GET POST | `/api/v1/inbound-emails`, `/fetch`, `/{id}/convert`, `/{id}/ignore`, `/{id}/attachments/{n}` | `client_requests.update` — boîte mail des demandes (IMAP, `INBOX_*` dans le .env, relevée toutes les 5 minutes) |
