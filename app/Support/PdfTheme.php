@@ -23,7 +23,7 @@ final class PdfTheme
         'credit_note' => '#db2777',      // Avoir : rose
         'delivery_note' => '#dc2626',    // Bordereau de livraison / travaux : rouge
         'purchase_order' => '#a16207',   // Bon de commande fournisseur : ambre
-        'price_request' => '#a16207',    // Demande de prix au fournisseur : ambre (comme le bon de commande)
+        'price_request' => '#b45309',    // Demande de prix au fournisseur : ambre foncé
         'journal' => '#ea580c',          // Rapport d'intervention : orange
         'reception_report' => '#0e9f9a', // PV de réception : turquoise
         'contract' => '#7c3aed',         // Contrat : violet

@@ -70,13 +70,14 @@ it('compte les paiements fournisseur dans le bilan et le FEC, pas les réception
     $this->postJson("/api/v1/purchases/{$purchase['id']}/payments", ['amount' => 59000, 'method' => 'bank_transfer']);
     expect($this->getJson('/api/v1/accounting/summary')->json('data.out'))->toBe(59000);
 
-    $today = now()->toDateString();
-    $fec = $this->get("/api/v1/exports/fec?from={$today}&to={$today}")->assertOk()->streamedContent();
+    // Période d'au moins deux jours : SQLite garde la date avec l'heure (00:00:00)
+    [$today, $tomorrow] = [now()->toDateString(), now()->addDay()->toDateString()];
+    $fec = $this->get("/api/v1/exports/fec?from={$today}&to={$tomorrow}")->assertOk()->streamedContent();
     $lines = array_map(fn ($l) => explode("\t", $l), array_filter(explode("\r\n", $fec)));
     $bank = array_values(array_filter($lines, fn ($l) => $l[0] === 'BQ'));
     expect($bank)->toHaveCount(2)
         ->and($bank[0][10])->toBe("Paiement fournisseur {$purchase['number']}");
-    $csv = $this->get("/api/v1/exports/purchase_payments?from={$today}&to={$today}")->assertOk()->streamedContent();
+    $csv = $this->get("/api/v1/exports/purchase_payments?from={$today}&to={$tomorrow}")->assertOk()->streamedContent();
     expect($csv)->toContain($purchase['number'])->toContain('Virement');
 });
 
