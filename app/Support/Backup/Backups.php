@@ -86,7 +86,18 @@ final class Backups
     {
         $disk = self::disk();
         $disk->makeDirectory(self::DIR);
-        $path = $disk->path(self::path($name));
+        self::dumpDatabaseTo($disk->path(self::path($name)), $name);
+
+        return $name;
+    }
+
+    /**
+     * Écrit la base en SQL compressé dans `$path` (chemin absolu). Sert aux sauvegardes et à la copie
+     * envoyée au serveur local de secours (Dash4 Desktop), qui n'est pas gardée sur le serveur.
+     */
+    public static function dumpDatabaseTo(string $path, ?string $name = null): void
+    {
+        $name ??= basename($path);
         $gz = gzopen($path, 'wb6');
         if ($gz === false) {
             throw new RuntimeException("Impossible d'écrire la sauvegarde {$name}.");
@@ -139,8 +150,6 @@ final class Backups
             throw $e;
         }
         gzclose($gz);
-
-        return $name;
     }
 
     private static function writeInsert($gz, string $table, array $columns, array $rows, \Closure $q): void
@@ -156,6 +165,41 @@ final class Backups
         }
 
         return DB::table('sqlite_master')->where('type', 'table')->where('name', 'not like', 'sqlite_%')->orderBy('name')->pluck('name')->all();
+    }
+
+    /**
+     * Liste des documents privés et fichiers publics, sans les sauvegardes : ce que le serveur local
+     * de secours doit avoir pour afficher les pièces jointes, photos et logos.
+     *
+     * @return list<array{disk: string, path: string, size: int, modified: int}>
+     */
+    public static function fileManifest(): array
+    {
+        $items = [];
+        foreach (['local', 'public'] as $diskName) {
+            $source = Storage::disk($diskName);
+            foreach ($source->allFiles() as $file) {
+                if (! self::isSyncableFile($diskName, $file)) {
+                    continue;
+                }
+                $items[] = ['disk' => $diskName, 'path' => $file, 'size' => $source->size($file), 'modified' => $source->lastModified($file)];
+            }
+        }
+
+        return $items;
+    }
+
+    /** Un fichier que le serveur local peut demander : disque connu, pas de « .. », pas une sauvegarde. */
+    public static function isSyncableFile(string $disk, string $path): bool
+    {
+        if (! in_array($disk, ['local', 'public'], true) || $path === '' || str_contains($path, '..') || str_contains($path, "\0")) {
+            return false;
+        }
+        if (str_starts_with($path, '/') || basename($path) === '.gitignore') {
+            return false;
+        }
+
+        return ! ($disk === 'local' && str_starts_with($path, self::DIR.'/'));
     }
 
     /** Documents privés et fichiers publics (logos, photos), sans les sauvegardes elles-mêmes. */

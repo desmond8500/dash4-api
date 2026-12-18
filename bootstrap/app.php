@@ -19,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Limite de débit « api » (définie dans AppServiceProvider) sur toutes les routes /api
         $middleware->throttleApi();
 
+        // Serveur local de secours (Dash4 Desktop) : consultation seule quand DASH4_READ_ONLY=true
+        $middleware->api(append: [\App\Http\Middleware\LocalReadOnlyMode::class]);
+
         // API seule : pas de page de connexion vers laquelle rediriger, on répond 401 en JSON
         $middleware->redirectGuestsTo(fn () => null);
     })

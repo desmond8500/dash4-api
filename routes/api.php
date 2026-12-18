@@ -87,6 +87,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('health', fn () => response()->json([
         'status' => 'ok',
         'app' => config('app.name'),
+        'mode' => config('dash4.read_only') ? 'local' : 'online',
         'time' => now()->toIso8601String(),
     ]))->name('health');
 
@@ -145,6 +146,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('backups', [BackupController::class, 'store']);
         Route::get('backups/{name}', [BackupController::class, 'download'])->where('name', '[A-Za-z0-9.\-]+');
         Route::delete('backups/{name}', [BackupController::class, 'destroy'])->where('name', '[A-Za-z0-9.\-]+');
+
+        // Serveur local de secours (Dash4 Desktop) : copie de la base et des fichiers (administrateurs)
+        Route::get('local-server/status', [\App\Http\Controllers\Api\V1\LocalServerController::class, 'status']);
+        Route::get('local-server/database', [\App\Http\Controllers\Api\V1\LocalServerController::class, 'database']);
+        Route::get('local-server/files', [\App\Http\Controllers\Api\V1\LocalServerController::class, 'files']);
+        Route::get('local-server/files/{disk}/{path}', [\App\Http\Controllers\Api\V1\LocalServerController::class, 'file'])
+            ->where(['disk' => 'local|public', 'path' => '.+']);
 
         // Messagerie interne (tous profils ; chacun ne voit que ses conversations)
         Route::get('messaging/users', [ConversationController::class, 'users']);

@@ -202,3 +202,19 @@ un devis… (ils deviennent des documents de la fiche) ; on peut aussi les prend
 
 Après la mise à jour, relancer `php artisan migrate --force` et
 `php artisan db:seed --class=RolesAndPermissionsSeeder --force` (permissions `printing.print`, `printing.scan`, `printing.manage`).
+
+## 10. Serveur local de secours (Dash4 Desktop)
+
+L'application de bureau **Dash4 Desktop** (dépôt `dash4-desktop`, Windows et Linux) garde au bureau une copie de Dash4
+et la fait tourner pendant une coupure d'internet (niveau 1 : consultation seule).
+
+- Elle se connecte avec un compte **administrateur** (permission `backups.manage`) et copie régulièrement :
+  - la base : `GET /api/v1/local-server/database` (SQL compressé, créé à la demande, jamais gardé sur le serveur) ;
+  - les fichiers : `GET /api/v1/local-server/files` (liste avec taille et date) puis `GET /api/v1/local-server/files/{disk}/{chemin}`
+    pour ce qui a changé (les sauvegardes ne sont pas copiées).
+- Sur le poste du bureau, l'API tourne avec `DASH4_READ_ONLY=true` : les lectures, la connexion et la déconnexion passent,
+  toute modification répond 503 « Mode local — consultation seule » et chaque réponse porte l'en-tête `X-Dash4-Mode: local`.
+  `GET /api/v1/health` renvoie `mode: local` ou `online`.
+- Pour lire les informations bancaires chiffrées, le poste doit connaître la même `APP_KEY` que le serveur principal
+  (à saisir dans les réglages de Dash4 Desktop ; elle y est stockée chiffrée).
+- Rien à configurer sur alwaysdata : ne jamais mettre `DASH4_READ_ONLY` sur le serveur principal.

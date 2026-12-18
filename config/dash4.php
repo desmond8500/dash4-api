@@ -48,6 +48,12 @@ return [
         'other_charges' => '658000',
     ],
 
+    /*
+    | Serveur local de secours (application Dash4 Desktop), niveau 1 : consultation seule.
+    | Laisser à false sur le serveur principal.
+    */
+    'read_only' => (bool) env('DASH4_READ_ONLY', false),
+
     'web_url' => rtrim((string) env('WEB_URL', 'https://dash4web.netlify.app'), '/'),
 
     /*
