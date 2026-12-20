@@ -76,3 +76,27 @@ it('répond 401 en JSON même sans en-tête Accept (pas de redirection)', functi
         ->assertUnauthorized()
         ->assertJsonPath('message', 'Unauthenticated.');
 });
+
+it('limite les tentatives de connexion sur un même compte, même depuis des adresses IP différentes', function () {
+    userWithRole('sales', ['email' => 'paul@example.com']);
+
+    // 4 adresses × 5 essais : la limite par minute et par IP n'est jamais atteinte
+    foreach (range(1, 4) as $n) {
+        foreach (range(1, 5) as $_) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$n}"])
+                ->postJson('/api/v1/auth/login', ['email' => 'paul@example.com', 'password' => 'mauvais'])
+                ->assertUnprocessable();
+        }
+    }
+
+    // 21e essai depuis une nouvelle adresse : bloqué (20 par heure pour un même e-mail)
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+        ->postJson('/api/v1/auth/login', ['email' => 'Paul@example.com', 'password' => 'password'])
+        ->assertStatus(429);
+
+    // Un autre compte n'est pas touché
+    userWithRole('sales', ['email' => 'anne@example.com']);
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+        ->postJson('/api/v1/auth/login', ['email' => 'anne@example.com', 'password' => 'password'])
+        ->assertOk();
+});

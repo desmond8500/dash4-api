@@ -102,9 +102,16 @@ class AppServiceProvider extends ServiceProvider
         // En développement : erreur si on essaie d'enregistrer un attribut non autorisé
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
-        // 5 tentatives de connexion par minute pour un même e-mail et une même adresse IP
-        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)
-            ->by(strtolower((string) $request->input('email')).'|'.$request->ip()));
+        // Connexion : 5 tentatives par minute pour un même e-mail et une même adresse IP, et 20 par heure
+        // pour un même e-mail quelle que soit l'adresse (un attaquant qui change d'IP reste limité)
+        RateLimiter::for('login', function (Request $request) {
+            $email = strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(5)->by('login:'.$email.'|'.$request->ip()),
+                Limit::perHour(20)->by('login-email:'.$email),
+            ];
+        });
 
         // Brand Hub : envois limités par jeton (contrat : 10/min), suivi des travaux plus large (sondage toutes les 3 à 5 s)
         $brandHubLimited = fn (Request $request, array $headers) => (new \App\Support\BrandHub\BrandHubException(
