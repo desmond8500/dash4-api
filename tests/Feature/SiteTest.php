@@ -171,7 +171,13 @@ it('génère des locaux sur les niveaux choisis, sans doublon', function () {
     $this->postJson("/api/v1/buildings/{$otherId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'count' => 1])->assertJsonValidationErrors('level_ids.0');
     $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'count' => 500])->assertJsonValidationErrors('count');
 
-    expect(\App\Support\RoomNames::levelCode('Mezzanine'))->toBe('M')
+    // Locaux non numérotés, seuls ou avec des numérotés
+    $site = $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['SS1']], 'names' => [' Local technique ', 'local technique', 'Parking'], 'count' => 0])->assertOk()->json('data');
+    expect(collect(collect($site['buildings'][0]['levels'])->firstWhere('name', 'SS1')['rooms'])->pluck('name')->slice(3)->values()->all())->toBe(['Local technique', 'Parking']);
+    $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['SS1']], 'names' => ['  '], 'count' => 0])->assertStatus(422);
+
+    expect(\App\Support\RoomNames::generate('R+1', 'Bureau', 2, 1, 'simple', ['Palier', 'Bureau 1']))->toBe(['Palier', 'Bureau 1', 'Bureau 2'])
+        ->and(\App\Support\RoomNames::levelCode('Mezzanine'))->toBe('M')
         ->and(\App\Support\RoomNames::levelCode('Terrasse'))->toBe('T')
         ->and(\App\Support\RoomNames::generate('Niveau A', '', 1))->toBe(['1'])
         ->and(\App\Support\RoomNames::generate('Niveau A', '', 1, 1, 'level'))->toBe(['Niveau A-01']);
