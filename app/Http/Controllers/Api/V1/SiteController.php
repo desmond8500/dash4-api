@@ -24,7 +24,7 @@ class SiteController extends Controller
     public const TREE = [
         'buildings.levels.rooms',
         'installedSystems.system',
-        'installedSystems.equipment.article:id,designation,reference,plan_icon_id',
+        'installedSystems.equipment.article:id,designation,reference,image_path,image_padding,plan_icon_id',
         'installedSystems.progressEntries.creator:id,firstname,lastname',
         'racks.items',
     ];

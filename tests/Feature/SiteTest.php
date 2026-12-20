@@ -35,6 +35,7 @@ it('construit le chantier d\'un projet : bâtiments, niveaux, pièces, systèmes
     $site = $this->postJson("/api/v1/installed-systems/{$systemId}/equipment", ['article_id' => $article->id, 'parent_id' => $nvr['id'], 'quantity' => 8])->json('data');
     $camera = collect($site['systems'][0]['equipment'])->firstWhere('parent_id', $nvr['id']);
     expect($camera['name'])->toBe('Caméra dôme 4 MP')->and($camera['article'])->not->toHaveKey('unit_cost')
+        ->and($camera['article'])->toMatchArray(['image_url' => null, 'image_padding' => 0])
         ->and($site['equipment_count'])->toBe(9);
 
     // Pièce d'un autre projet refusée
@@ -319,4 +320,21 @@ it('schématise une baie : éléments par U, sans chevauchement, PDF', function 
     $this->deleteJson("/api/v1/rack-items/{$switch}")->assertOk();
     Sanctum::actingAs(userWithRole('technician'));
     $this->postJson("/api/v1/racks/{$rack['id']}/items", ['type' => 'shelf', 'position_u' => 1])->assertForbidden();
+});
+
+it('donne la photo de l\'article (et sa marge) avec les équipements du chantier, sans prix', function () {
+    Storage::fake('public');
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id]);
+    $article = Article::factory()->create(['designation' => 'Détecteur', 'image_path' => 'articles/images/detecteur.png', 'image_padding' => 12, 'unit_cost' => 9000]);
+
+    Sanctum::actingAs($pm);
+    $buildingId = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'A'])->json('data.buildings.0.id');
+    $systemId = $this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Intrusion', 'building_id' => $buildingId])->json('data.systems.0.id');
+    $site = $this->postJson("/api/v1/installed-systems/{$systemId}/equipment", ['article_id' => $article->id])->assertCreated()->json('data');
+
+    $equipment = $site['systems'][0]['equipment'][0];
+    expect($equipment['article']['image_url'])->toEndWith('articles/images/detecteur.png')
+        ->and($equipment['article']['image_padding'])->toBe(12)
+        ->and($equipment['article'])->not->toHaveKey('unit_cost')->not->toHaveKey('unit_price');
 });

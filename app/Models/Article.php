@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -82,6 +83,24 @@ class Article extends Model
     public function movements(): HasMany
     {
         return $this->hasMany(StockMovement::class)->latest('moved_at')->orderByDesc('id');
+    }
+
+    /** Adresse publique de la photo, ou null. */
+    public function imageUrl(): ?string
+    {
+        return $this->image_path ? Storage::disk('public')->url($this->image_path) : null;
+    }
+
+    /** Article réduit pour les écrans de chantier (équipements, quantitatifs) : photo comprise, jamais de prix. */
+    public function siteSummary(): array
+    {
+        return [
+            'id' => $this->id,
+            'designation' => $this->designation,
+            'reference' => $this->reference,
+            'image_url' => $this->imageUrl(),
+            'image_padding' => (int) $this->image_padding,
+        ];
     }
 
     public function unitPrice(): int

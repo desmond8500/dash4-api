@@ -23,7 +23,7 @@ class QuantityResource extends JsonResource
             'rows' => $this->whenLoaded('rows', fn () => $this->rows->map(fn ($r) => [
                 'id' => $r->id,
                 'article_id' => $r->article_id,
-                'article' => $r->article ? ['id' => $r->article->id, 'designation' => $r->article->designation, 'reference' => $r->article->reference] : null,
+                'article' => $r->article?->siteSummary(),
                 'designation' => $r->designation,
                 'unit' => $r->unit,
                 'quantity' => $r->quantity,

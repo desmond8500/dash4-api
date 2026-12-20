@@ -22,7 +22,7 @@ use Illuminate\Validation\Rule;
  */
 class QuantityController extends Controller
 {
-    private const WITH = ['rows.article:id,designation,reference', 'quote:id,number,title'];
+    private const WITH = ['rows.article:id,designation,reference,image_path,image_padding', 'quote:id,number,title'];
 
     public function index(Project $project): AnonymousResourceCollection
     {
