@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\PlanIcon;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Bibliothèque standard des icônes de plans, reprise de la légende CAO de l'entreprise (modèle A3) :
@@ -39,7 +40,9 @@ final class PlanIconLibrary
     ];
 
     /**
-     * @return list<array{slug: string, name: string, category: string, symbol: string, code?: string, color: string, text_color?: string, secondary_color?: string}>
+     * Symbole intégré, ou image (`file`, dans `imageDirectory()`) pour les pictogrammes en couleurs.
+     *
+     * @return list<array{slug: string, name: string, category: string, symbol: ?string, code?: string, color: string, text_color?: string, secondary_color?: string, file?: string}>
      */
     public static function defaults(): array
     {
@@ -55,6 +58,7 @@ final class PlanIconLibrary
         $intr = 'Intrusion';
         $ria = 'RIA et colonnes';
         $net = 'Réseau et courants faibles';
+        $picto = fn (string $slug, string $name, string $category, string $color) => ['slug' => $slug, 'name' => $name, 'category' => $category, 'symbol' => null, 'color' => $color, 'file' => "$slug.svg"];
         $extinguisher = fn (string $slug, string $name, string $code, string $bottom, string $text = '#ffffff') => $i($slug, $name, $ext, 'dot', self::RED, $code, ['secondary_color' => $bottom, 'text_color' => $text]);
 
         return [
@@ -135,7 +139,21 @@ final class PlanIconLibrary
             $i('telephone', 'Téléphone', $net, 'phone', self::INTRUSION),
             $i('baie', 'Baie de brassage', $net, 'panel', self::NETWORK),
             $i('haut-parleur', 'Haut-parleur', $net, 'speaker', self::NETWORK),
+
+            // Pictogrammes en couleurs (images SVG dessinées pour Dash4, non recolorables)
+            $picto('illu-declencheur-manuel', 'Déclencheur manuel (pictogramme)', $fire, self::RED),
+            $picto('illu-extincteur', 'Extincteur (pictogramme)', $ext, self::RED),
+            $picto('illu-ria', 'RIA — dévidoir (pictogramme)', $ria, self::RED),
+            $picto('illu-tuyau', 'Tuyau incendie (pictogramme)', $ria, self::RED),
+            $picto('illu-camera-dome', 'Caméra dôme (pictogramme)', $video, '#475569'),
+            $picto('illu-camera-dome-plafond', 'Caméra dôme plafond (pictogramme)', $video, '#334155'),
         ];
+    }
+
+    /** Dossier des images des pictogrammes (`{slug}.svg`). */
+    public static function imageDirectory(): string
+    {
+        return resource_path('images/plan-icons');
     }
 
     /**
@@ -144,23 +162,31 @@ final class PlanIconLibrary
      *
      * @return array{created: int, updated: int, unchanged: int}
      */
-    public static function install(bool $reset = false, ?int $userId = null): array
+    public static function install(bool $reset = false, ?int $userId = null, ?string $slugPrefix = null): array
     {
         $result = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
         $order = array_flip(self::CATEGORIES);
         foreach (self::defaults() as $index => $data) {
-            $data += ['code' => null, 'text_color' => null, 'secondary_color' => null];
+            if ($slugPrefix !== null && ! str_starts_with($data['slug'], $slugPrefix)) {
+                continue;
+            }
+            $file = $data['file'] ?? null;
+            unset($data['file']);
+            $data += ['code' => null, 'text_color' => null, 'secondary_color' => null, 'tintable' => false];
             $data['position'] = ($order[$data['category']] ?? 99) * 100 + $index;
             $icon = PlanIcon::withTrashed()->where('slug', $data['slug'])->first();
             if (! $icon) {
                 $icon = new PlanIcon(array_diff_key($data, ['slug' => true]));
-                $icon->forceFill(['slug' => $data['slug'], 'created_by' => $userId])->save();
+                $icon->forceFill(['slug' => $data['slug'], 'created_by' => $userId, ...self::storeImage($data['slug'], $file)])->save();
                 $result['created']++;
             } elseif ($reset) {
                 if ($icon->trashed()) {
                     $icon->restore();
                 }
-                $icon->fill(array_diff_key($data, ['slug' => true]))->forceFill(['path' => null, 'mime' => null])->save();
+                if ($icon->path) {
+                    Storage::disk(PlanIcon::DISK)->delete($icon->path);
+                }
+                $icon->fill(array_diff_key($data, ['slug' => true]))->forceFill(self::storeImage($data['slug'], $file))->save();
                 $result['updated']++;
             } else {
                 $result['unchanged']++;
@@ -168,5 +194,17 @@ final class PlanIconLibrary
         }
 
         return $result;
+    }
+
+    /** Copie l'image d'un pictogramme sur le disque des icônes ; sans image : symbole intégré. */
+    private static function storeImage(string $slug, ?string $file): array
+    {
+        if (! $file) {
+            return ['path' => null, 'mime' => null];
+        }
+        $path = "plan-icons/standard-{$slug}-".substr(sha1((string) microtime(true)), 0, 8).'.svg';
+        Storage::disk(PlanIcon::DISK)->put($path, (string) file_get_contents(self::imageDirectory().'/'.$file));
+
+        return ['path' => $path, 'mime' => 'image/svg+xml'];
     }
 }

@@ -78,6 +78,7 @@ it('refuse une icône SVG qui contient du code et réserve la gestion de la bibl
 });
 
 it('installe la bibliothèque standard de la légende sans écraser les changements', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
     Sanctum::actingAs(userWithRole('manager'));
     $total = count(\App\Support\PlanIconLibrary::defaults());
 
@@ -96,7 +97,26 @@ it('installe la bibliothèque standard de la légende sans écraser les changeme
     // Les codes tiennent dans la colonne (6 caractères) et les clés sont uniques
     $defaults = collect(\App\Support\PlanIconLibrary::defaults());
     expect($defaults->pluck('slug')->duplicates())->toBeEmpty()
-        ->and($defaults->every(fn ($d) => mb_strlen($d['code'] ?? '') <= 6 && in_array($d['symbol'], \App\Models\PlanIcon::SYMBOLS, true)))->toBeTrue();
+        ->and($defaults->every(fn ($d) => mb_strlen($d['code'] ?? '') <= 6 && (isset($d['file']) ? is_file(\App\Support\PlanIconLibrary::imageDirectory().'/'.$d['file']) : in_array($d['symbol'], \App\Models\PlanIcon::SYMBOLS, true))))->toBeTrue();
+});
+
+it('installe les pictogrammes en couleurs comme images SVG sans code', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
+    Sanctum::actingAs(userWithRole('manager'));
+    $r = \App\Support\PlanIconLibrary::install(false, null, 'illu-');
+    expect($r['created'])->toBe(6)->and(\App\Models\PlanIcon::count())->toBe(6);
+
+    $icon = $this->getJson('/api/v1/plan-icons')->collect('data')->firstWhere('slug', 'illu-extincteur');
+    expect($icon)->toMatchArray(['symbol' => null, 'mime' => 'image/svg+xml', 'tintable' => false, 'category' => 'Extincteurs']);
+    $svg = $this->get('/api/v1/'.$icon['file_path'])->assertOk()->streamedContent();
+    expect($svg)->toStartWith('<svg')->not->toContain('<script');
+
+    // Remise à neuf : nouvelle copie de l'image, l'ancienne est effacée
+    $old = \App\Models\PlanIcon::where('slug', 'illu-extincteur')->value('path');
+    \App\Support\PlanIconLibrary::install(true, null, 'illu-');
+    $new = \App\Models\PlanIcon::where('slug', 'illu-extincteur')->value('path');
+    expect($new)->not->toBe($old);
+    \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($old)->assertExists($new);
 });
 
 it('rend une icône image recolorable et versionne son adresse', function () {
