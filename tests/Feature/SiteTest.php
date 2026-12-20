@@ -144,6 +144,42 @@ it('génère les niveaux d\'un bâtiment : sous-sols, RDC, étages, toiture, san
     $this->postJson("/api/v1/buildings/{$buildingId}/levels/generate", ['floors' => 1])->assertForbidden();
 });
 
+it('génère des locaux sur les niveaux choisis, sans doublon', function () {
+    $pm = userWithRole('project_manager');
+    $project = Project::factory()->create(['manager_id' => $pm->id]);
+    Sanctum::actingAs($pm);
+    $buildingId = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Tour'])->json('data.buildings.0.id');
+    $levels = collect($this->postJson("/api/v1/buildings/{$buildingId}/levels/generate", ['basements' => 1, 'floors' => 1])->json('data.buildings.0.levels'))->pluck('id', 'name');
+    // Déjà là : « Bureau 102 » (gardé, sans doublon)
+    $this->postJson("/api/v1/levels/{$levels['R+1']}/rooms", ['name' => 'Bureau 102'])->assertOk();
+
+    $site = $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", [
+        'level_ids' => [$levels['RDC'], $levels['R+1'], $levels['SS1']], 'prefix' => 'Bureau', 'count' => 3, 'numbering' => 'level',
+    ])->assertOk()->json('data');
+    $rooms = collect($site['buildings'][0]['levels'])->mapWithKeys(fn ($l) => [$l['name'] => collect($l['rooms'])->pluck('name')->all()]);
+    expect($rooms['RDC'])->toBe(['Bureau 001', 'Bureau 002', 'Bureau 003'])
+        ->and($rooms['R+1'])->toBe(['Bureau 102', 'Bureau 101', 'Bureau 103'])
+        ->and($rooms['SS1'])->toBe(['Bureau S101', 'Bureau S102', 'Bureau S103']);
+
+    $site = $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'prefix' => 'Local', 'count' => 2, 'start' => 4])->json('data');
+    expect(collect(collect($site['buildings'][0]['levels'])->firstWhere('name', 'RDC')['rooms'])->pluck('name')->slice(3)->values()->all())->toBe(['Local 4', 'Local 5']);
+
+    // Tout existe déjà ; niveau d'un autre bâtiment ; trop de locaux
+    $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'prefix' => 'Local', 'count' => 2, 'start' => 4])->assertStatus(422);
+    $other = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Annexe'])->json('data');
+    $otherId = collect($other['buildings'])->firstWhere('name', 'Annexe')['id'];
+    $this->postJson("/api/v1/buildings/{$otherId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'count' => 1])->assertJsonValidationErrors('level_ids.0');
+    $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'count' => 500])->assertJsonValidationErrors('count');
+
+    expect(\App\Support\RoomNames::levelCode('Mezzanine'))->toBe('M')
+        ->and(\App\Support\RoomNames::levelCode('Terrasse'))->toBe('T')
+        ->and(\App\Support\RoomNames::generate('Niveau A', '', 1))->toBe(['1'])
+        ->and(\App\Support\RoomNames::generate('Niveau A', '', 1, 1, 'level'))->toBe(['Niveau A-01']);
+
+    Sanctum::actingAs(userWithRole('technician'));
+    $this->postJson("/api/v1/buildings/{$buildingId}/rooms/generate", ['level_ids' => [$levels['RDC']], 'count' => 1])->assertForbidden();
+});
+
 it('reconnaît le rang des niveaux par leur nom', function () {
     expect(\App\Support\LevelNames::rank('SS2'))->toBe(-2.0)
         ->and(\App\Support\LevelNames::rank('Sous-sol 1'))->toBe(-1.0)

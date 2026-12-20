@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Support\EquipmentProgress;
 use App\Support\LevelNames;
+use App\Support\RoomNames;
 use App\Http\Resources\SiteResource;
 use App\Models\Building;
 use App\Models\Level;
@@ -14,6 +15,7 @@ use App\Models\System;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
  * Chantier d'un projet (`sites.*`) : arbre complet (bâtiments → niveaux → pièces, systèmes installés et
@@ -113,6 +115,42 @@ class SiteController extends Controller
                     ->each(fn (Level $l, int $i) => (int) $l->position === $i + 1 ? null : $l->update(['position' => $i + 1]));
             }
         });
+
+        return $this->tree($building->project);
+    }
+
+    /** Crée d'un coup des locaux sur des niveaux du bâtiment ; ceux qui existent déjà (même nom) sont gardés. */
+    public function generateRooms(Request $request, Building $building): SiteResource
+    {
+        $this->authorizeCreate($request, $building->project);
+        $data = $request->validate([
+            'level_ids' => ['required', 'array', 'min:1'],
+            'level_ids.*' => ['integer', 'distinct', Rule::exists('levels', 'id')->where('building_id', $building->id)],
+            'prefix' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'count' => ['required', 'integer', 'min:1', 'max:'.RoomNames::MAX_PER_LEVEL],
+            'start' => ['sometimes', 'integer', 'min:0', 'max:9999'],
+            'numbering' => ['sometimes', 'in:simple,level'],
+        ], [], ['level_ids' => 'niveaux', 'level_ids.*' => 'niveau', 'prefix' => 'nom', 'count' => 'nombre de locaux', 'start' => 'premier numéro', 'numbering' => 'numérotation']);
+
+        $created = DB::transaction(function () use ($building, $data) {
+            $created = 0;
+            foreach ($building->levels()->whereIn('id', $data['level_ids'])->with('rooms')->get() as $level) {
+                $known = $level->rooms->map(fn ($r) => mb_strtolower(trim($r->name)))->all();
+                $position = (int) $level->rooms->max('position');
+                $names = RoomNames::generate($level->name, (string) ($data['prefix'] ?? ''), (int) $data['count'], (int) ($data['start'] ?? 1), $data['numbering'] ?? 'simple');
+                foreach ($names as $name) {
+                    if (in_array(mb_strtolower($name), $known, true) || mb_strlen($name) > 255) {
+                        continue;
+                    }
+                    $level->rooms()->create(['name' => $name, 'position' => ++$position]);
+                    $known[] = mb_strtolower($name);
+                    $created++;
+                }
+            }
+
+            return $created;
+        });
+        abort_if($created === 0, 422, 'Ces locaux existent déjà.');
 
         return $this->tree($building->project);
     }
