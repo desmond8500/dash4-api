@@ -728,9 +728,9 @@ final class QuotePdf
         $pages = collect($plan->renders ?? [])->keys()->map(fn ($k) => (int) $k)->sort()->values()
             ->map(fn (int $page) => $plan->renderPath($page))->filter()
             ->filter(fn ($path) => Storage::disk(Plan::DISK)->size($path) <= $maxBytes)
-            ->map(fn ($path) => self::dataUri(Plan::DISK, $path, PdfImage::PLAN_SIDE))->filter()->values()->all();
+            ->map(fn ($path) => self::dataUri(Plan::DISK, $path, PdfImage::PLAN_SIDE, true))->filter()->values()->all();
         if ($pages === [] && $plan->kind === 'image' && $plan->size <= $maxBytes) {
-            $raw = self::dataUri(Plan::DISK, $plan->path, PdfImage::PLAN_SIDE);
+            $raw = self::dataUri(Plan::DISK, $plan->path, PdfImage::PLAN_SIDE, true);
             $pages = $raw ? [$raw] : [];
         }
 
@@ -754,12 +754,12 @@ final class QuotePdf
     }
 
     /** Photo de téléphone redressée (DomPDF ignore l'orientation EXIF) et réduite, préparée une fois (cache). */
-    public static function dataUri(string $disk, ?string $path, int $maxSide = PdfImage::MAX_SIDE): ?string
+    public static function dataUri(string $disk, ?string $path, int $maxSide = PdfImage::MAX_SIDE, bool $flatten = false): ?string
     {
         if (! $path) {
             return null;
         }
-        $image = PdfImage::cached($disk, $path, $maxSide);
+        $image = PdfImage::cached($disk, $path, $maxSide, $flatten);
 
         return $image ? 'data:'.$image[1].';base64,'.base64_encode($image[0]) : null;
     }

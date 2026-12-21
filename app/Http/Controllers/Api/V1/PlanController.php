@@ -78,6 +78,9 @@ class PlanController extends Controller
         $plan->size = $file->getSize();
         $plan->created_by = $request->user()->id;
         $plan->save();
+        if ($plan->kind === 'image') {
+            \App\Support\PdfImage::warm(Plan::DISK, $plan->path, $plan->mime, \App\Support\PdfImage::PLAN_SIDE, true);
+        }
 
         return (new PlanResource($plan->load(self::MARKERS)))->response()->setStatusCode(201);
     }
@@ -178,6 +181,8 @@ class PlanController extends Controller
         $path = $request->file('file')->store("plans/{$plan->project_id}/renders", Plan::DISK);
         $renders[$page] = ['path' => $path, 'width' => $data['width'] ?? null, 'height' => $data['height'] ?? null, 'updated_at' => now()->toIso8601String()];
         $plan->forceFill(['renders' => $renders])->saveQuietly();
+        // Aperçu préparé pour les PDF (DOE, plan) dès son envoi
+        \App\Support\PdfImage::warm(Plan::DISK, $path, 'image/png', \App\Support\PdfImage::PLAN_SIDE, true);
         if ($old && $old !== $path) {
             Storage::disk(Plan::DISK)->delete($old);
             \App\Support\PdfImage::forget(Plan::DISK, $old);

@@ -61,6 +61,13 @@ it('réduit les grands plans PNG à 3500 px en gardant la transparence', functio
         ->and((imagecolorat($out, 10, 10) >> 24) & 0x7F)->toBe(127)
         ->and(PdfImage::shrinkPng($small, PdfImage::PLAN_SIDE))->toBeNull()
         ->and(PdfImage::prepare($png, 'image/png', PdfImage::PLAN_SIDE)[1])->toBe('image/png');
+
+    // Plans : PNG posé sur fond blanc, en JPEG (DomPDF l'intègre sans le décoder)
+    [$jpeg, $mime] = PdfImage::prepare($png, 'image/png', PdfImage::PLAN_SIDE, true);
+    $flat = imagecreatefromstring($jpeg);
+    expect($mime)->toBe('image/jpeg')
+        ->and(array_slice(getimagesizefromstring($jpeg), 0, 2))->toBe([3500, 1750])
+        ->and(imagecolorat($flat, 10, 10) & 0xFF)->toBeGreaterThan(245);
 })->skip(fn () => ! function_exists('imagecreatefromstring'), 'GD absent');
 
 it('prépare la photo dès l\'envoi et oublie le cache à la suppression définitive', function () {
