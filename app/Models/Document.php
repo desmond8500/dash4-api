@@ -23,7 +23,12 @@ class Document extends Model
     protected static function booted(): void
     {
         // Le fichier n'est effacé qu'à la suppression définitive (la corbeille le garde)
-        static::forceDeleted(fn (Document $d) => Storage::disk(self::DISK)->delete($d->path));
+        static::forceDeleted(function (Document $d) {
+            Storage::disk(self::DISK)->delete($d->path);
+            \App\Support\PdfImage::forget(self::DISK, $d->path);
+        });
+        // Photo préparée pour les PDF dès l'envoi (redressée, réduite) : les rapports se génèrent plus vite
+        static::created(fn (Document $d) => \App\Support\PdfImage::warm(self::DISK, $d->path, $d->mime_type));
     }
 
     public function documentable(): MorphTo

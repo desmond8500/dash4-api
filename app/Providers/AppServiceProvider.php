@@ -49,6 +49,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // PDF : seuls les caractères utilisés de chaque police sont inclus (un devis passe d'environ 1,2 Mo à quelques centaines de Ko)
+        config(['dompdf.options.enable_font_subsetting' => true]);
+
         // Avancement des systèmes dont un équipement a changé (si la réponse n'a pas déjà fait le calcul)
         $this->app->terminating(fn () => \App\Support\EquipmentProgress::flush());
 

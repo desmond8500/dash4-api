@@ -199,7 +199,13 @@ final class Backups
             return false;
         }
 
-        return ! ($disk === 'local' && str_starts_with($path, self::DIR.'/'));
+        return ! ($disk === 'local' && self::isGenerated($path));
+    }
+
+    /** Sauvegardes et images préparées pour les PDF (cache recréé à la demande) : ni sauvegardées, ni synchronisées. */
+    private static function isGenerated(string $path): bool
+    {
+        return str_starts_with($path, self::DIR.'/') || str_starts_with($path, \App\Support\PdfImage::CACHE_DIR.'/');
     }
 
     /** Documents privés et fichiers publics (logos, photos), sans les sauvegardes elles-mêmes. */
@@ -216,7 +222,7 @@ final class Backups
         foreach (['local' => 'prives', 'public' => 'publics'] as $diskName => $folder) {
             $source = Storage::disk($diskName);
             foreach ($source->allFiles() as $file) {
-                if ($diskName === 'local' && str_starts_with($file, self::DIR.'/')) {
+                if ($diskName === 'local' && self::isGenerated($file)) {
                     continue;
                 }
                 $zip->addFile($source->path($file), "{$folder}/{$file}");

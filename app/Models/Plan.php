@@ -41,7 +41,11 @@ class Plan extends Model
     protected static function booted(): void
     {
         static::forceDeleted(function (Plan $p) {
-            Storage::disk(self::DISK)->delete([$p->path, ...array_filter(array_column($p->renders ?? [], 'path'))]);
+            $paths = [$p->path, ...array_filter(array_column($p->renders ?? [], 'path'))];
+            Storage::disk(self::DISK)->delete($paths);
+            foreach ($paths as $path) {
+                \App\Support\PdfImage::forget(self::DISK, $path);
+            }
         });
     }
 

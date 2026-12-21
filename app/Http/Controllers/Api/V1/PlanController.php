@@ -180,6 +180,7 @@ class PlanController extends Controller
         $plan->forceFill(['renders' => $renders])->saveQuietly();
         if ($old && $old !== $path) {
             Storage::disk(Plan::DISK)->delete($old);
+            \App\Support\PdfImage::forget(Plan::DISK, $old);
         }
 
         return new PlanResource($plan->load(self::MARKERS));
