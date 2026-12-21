@@ -151,12 +151,22 @@ class TaskController extends Controller
         return response()->json(['message' => 'Tâche supprimée.']);
     }
 
-    /** POST /api/v1/tasks/{id}/subtasks — `title`. */
+    /** POST /api/v1/tasks/{id}/subtasks — `title` ; `client_uuid` évite un doublon quand le mobile renvoie l'action. */
     public function addSubtask(Request $request, Task $task): TaskResource
     {
         $this->authorize('progress', $task->load('assignees'));
-        $title = $request->validate(['title' => ['required', 'string', 'max:255']], [], ['title' => 'sous-tâche'])['title'];
-        $task->subtasks()->create(['title' => $title, 'position' => (int) $task->subtasks()->max('position') + 1]);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'client_uuid' => ['nullable', 'uuid'],
+        ], [], ['title' => 'sous-tâche']);
+
+        if (empty($data['client_uuid']) || ! Subtask::where('client_uuid', $data['client_uuid'])->exists()) {
+            $task->subtasks()->forceCreate([
+                'title' => $data['title'],
+                'position' => (int) $task->subtasks()->max('position') + 1,
+                'client_uuid' => $data['client_uuid'] ?? null,
+            ]);
+        }
 
         return new TaskResource($task->refresh()->load(self::FULL));
     }
@@ -180,8 +190,16 @@ class TaskController extends Controller
         return new TaskResource($task->refresh()->load(self::FULL));
     }
 
-    public function removeSubtask(Subtask $subtask): TaskResource
+    /**
+     * DELETE /api/v1/subtasks/{id}. Une sous-tâche déjà supprimée n'est pas une erreur : le mobile
+     * peut renvoyer la suppression si le réseau a coupé avant la réponse.
+     */
+    public function removeSubtask(int $subtask): JsonResponse|TaskResource
     {
+        $subtask = Subtask::find($subtask);
+        if (! $subtask) {
+            return response()->json(['message' => 'Sous-tâche déjà supprimée.']);
+        }
         $task = Task::with('assignees')->findOrFail($subtask->task_id);
         $this->authorize('progress', $task);
         $subtask->delete();

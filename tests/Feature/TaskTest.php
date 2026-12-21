@@ -109,3 +109,34 @@ it('transforme une demande client en tâche affectée à la personne en charge',
         ->and($result['task']['assignees'][0]['id'])->toBe($tech->id)
         ->and($result['request']['converted_to']['type'])->toBe('task');
 });
+
+it('ajoute et supprime des sous-tâches depuis le mobile, sans doublon ni erreur au renvoi', function () {
+    $tech = userWithRole('technician');
+    $task = Task::factory()->create(['title' => 'Installer l\'alarme']);
+    $task->assignees()->attach($tech);
+    $task->subtasks()->create(['title' => 'Poser la centrale', 'position' => 0]);
+    $task->forceFill(['updated_at' => now()->subDay()])->saveQuietly();
+    $before = $task->fresh()->updated_at;
+
+    Sanctum::actingAs($tech);
+    $uuid = (string) Str::uuid();
+    $this->postJson("/api/v1/tasks/{$task->id}/subtasks", ['title' => 'Tester la sirène', 'client_uuid' => $uuid])
+        ->assertOk()->assertJsonPath('data.subtasks_count', 2)->assertJsonPath('data.subtasks.1.title', 'Tester la sirène');
+    // Renvoi de la même action par la file d'attente : pas de doublon
+    $this->postJson("/api/v1/tasks/{$task->id}/subtasks", ['title' => 'Tester la sirène', 'client_uuid' => $uuid])
+        ->assertOk()->assertJsonPath('data.subtasks_count', 2);
+    // La tâche remonte dans la synchro du mobile
+    expect($task->fresh()->updated_at->gt($before))->toBeTrue();
+
+    $sub = $task->subtasks()->where('title', 'Tester la sirène')->first();
+    $this->patchJson("/api/v1/subtasks/{$sub->id}", ['title' => 'Tester la sirène et le flash'])
+        ->assertJsonPath('data.subtasks.1.title', 'Tester la sirène et le flash');
+    $this->deleteJson("/api/v1/subtasks/{$sub->id}")->assertOk()->assertJsonPath('data.subtasks_count', 1);
+    $this->deleteJson("/api/v1/subtasks/{$sub->id}")->assertOk()->assertJsonPath('message', 'Sous-tâche déjà supprimée.');
+
+    // Pas sur une tâche qui ne lui est pas affectée
+    $other = Task::factory()->create();
+    $this->postJson("/api/v1/tasks/{$other->id}/subtasks", ['title' => 'X'])->assertForbidden();
+    $otherSub = $other->subtasks()->create(['title' => 'Y']);
+    $this->deleteJson("/api/v1/subtasks/{$otherSub->id}")->assertForbidden();
+});
