@@ -112,6 +112,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         });
     });
 
+    // Dernière application Android publiée (le mobile propose la mise à jour, même avant la connexion)
+    Route::get('app/mobile-version', \App\Http\Controllers\Api\V1\MobileVersionController::class)->middleware('throttle:60,1')->name('app.mobile-version');
+
     Route::post('auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:login')
         ->name('auth.login');

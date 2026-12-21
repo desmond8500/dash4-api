@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Application Android publiée par la CI de dash4-mobile (détection d'une nouvelle version)
+    'mobile_release' => [
+        'repository' => env('MOBILE_RELEASE_REPOSITORY', 'desmond8500/dash4-mobile'),
+        'tag' => env('MOBILE_RELEASE_TAG', 'android-latest'),
+    ],
+
 ];
