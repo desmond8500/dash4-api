@@ -131,6 +131,12 @@ it('rend une icône image recolorable et versionne son adresse', function () {
 
     $this->patchJson("/api/v1/plan-icons/{$icon['id']}", ['tintable' => false])->assertJsonPath('data.tintable', false);
     $this->patchJson("/api/v1/plan-icons/{$icon['id']}", ['tintable' => 'oui'])->assertJsonValidationErrors('tintable');
+
+    // Crédit d'une image sous licence (repris dans les crédits des applications)
+    expect($icon['credit'])->toBeNull();
+    $this->patchJson("/api/v1/plan-icons/{$icon['id']}", ['credit' => 'Freepik — Flaticon'])->assertJsonPath('data.credit', 'Freepik — Flaticon');
+    $this->patchJson("/api/v1/plan-icons/{$icon['id']}", ['credit' => str_repeat('a', 201)])->assertJsonValidationErrors('credit');
+    $this->patchJson("/api/v1/plan-icons/{$icon['id']}", ['credit' => null])->assertJsonPath('data.credit', null);
 });
 
 it('retire le pack d\'icônes TYTO de la bibliothèque (corbeille)', function () {

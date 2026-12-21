@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
  * Icône de la bibliothèque des plans : un symbole intégré (dessiné par l'application, colorable) ou une
  * image envoyée. Un article peut avoir son icône : ses équipements la prennent sur les plans.
  */
-#[Fillable(['name', 'category', 'symbol', 'code', 'color', 'text_color', 'secondary_color', 'position', 'tintable'])]
+#[Fillable(['name', 'category', 'symbol', 'code', 'color', 'text_color', 'secondary_color', 'position', 'tintable', 'credit'])]
 class PlanIcon extends Model
 {
     use SoftDeletes;
