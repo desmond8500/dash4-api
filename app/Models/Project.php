@@ -17,7 +17,7 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 #[Fillable([
-    'client_uuid', 'client_id', 'name', 'description', 'status', 'manager_id',
+    'client_uuid', 'client_id', 'parent_id', 'client_branding', 'name', 'description', 'status', 'manager_id',
     'start_date', 'end_date', 'address', 'latitude', 'longitude', 'is_favorite',
 ])]
 class Project extends Model
@@ -27,6 +27,7 @@ class Project extends Model
     protected $attributes = [
         'status' => 'in_progress',
         'is_favorite' => false,
+        'client_branding' => false,
     ];
 
     protected function casts(): array
@@ -38,12 +39,38 @@ class Project extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'is_favorite' => 'boolean',
+            'client_branding' => 'boolean',
         ];
     }
 
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class)->withTrashed();
+    }
+
+    /** Projet parent d'un sous-projet (un seul niveau). */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id')->withTrashed();
+    }
+
+    /** Sous-projets. */
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id')->orderBy('name');
+    }
+
+    /**
+     * Client dont les informations remplacent celles de l'entreprise sur les documents : le client du
+     * projet parent, pour un sous-projet réglé ainsi. Null : documents au nom de l'entreprise.
+     */
+    public function documentsClient(): ?Client
+    {
+        if (! $this->parent_id || ! $this->client_branding) {
+            return null;
+        }
+
+        return $this->parent?->client;
     }
 
     /** Techniciens affectés : ils voient la partie chantier du projet, rien d'autre. */
@@ -151,7 +178,7 @@ class Project extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['client_id', 'name', 'description', 'status', 'manager_id', 'start_date', 'end_date', 'address', 'is_favorite'])
+            ->logOnly(['client_id', 'parent_id', 'client_branding', 'name', 'description', 'status', 'manager_id', 'start_date', 'end_date', 'address', 'is_favorite'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
             ->useLogName('projects');

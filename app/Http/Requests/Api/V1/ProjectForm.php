@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\ProjectStatus;
+use App\Models\Project;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -32,6 +34,21 @@ class ProjectForm extends FormRequest
             'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'is_favorite' => ['sometimes', 'boolean'],
+            // Sous-projet : un seul niveau — le parent n'en est pas un, et un projet qui a des sous-projets n'en devient pas un
+            'parent_id' => ['sometimes', 'nullable', 'integer', Rule::exists('projects', 'id')->whereNull('deleted_at'), function (string $attribute, mixed $value, Closure $fail) {
+                if (! $value) {
+                    return;
+                }
+                $current = $this->route('project');
+                if ($current instanceof Project && (int) $value === $current->id) {
+                    $fail('Un projet ne peut pas être son propre sous-projet.');
+                } elseif (Project::query()->whereKey($value)->whereNotNull('parent_id')->exists()) {
+                    $fail('Ce projet est déjà un sous-projet : choisissez un projet principal.');
+                } elseif ($current instanceof Project && $current->children()->exists()) {
+                    $fail('Ce projet a des sous-projets : il ne peut pas devenir lui-même un sous-projet.');
+                }
+            }],
+            'client_branding' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -43,6 +60,7 @@ class ProjectForm extends FormRequest
             'manager_id' => 'chef de projet',
             'start_date' => 'date de début',
             'end_date' => 'date de fin',
+            'parent_id' => 'projet parent',
         ];
     }
 }

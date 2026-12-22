@@ -14,14 +14,15 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class ProjectController extends Controller
 {
-    private const RELATIONS = ['client:id,name', 'manager:id,firstname,lastname'];
+    private const RELATIONS = ['client:id,name', 'manager:id,firstname,lastname', 'parent:id,name,client_id', 'parent.client:id,name'];
 
-    private const COUNTS = ['notes', 'links', 'documents'];
+    private const COUNTS = ['notes', 'links', 'documents', 'children'];
 
     /**
      * GET /api/v1/projects
      * Filtres : search, status (liste séparée par des virgules), active=1 (à venir, en cours, en pause),
-     * client_id, manager=me, favorite=1 ; include=notes,links (synchro du mobile) ; updated_since.
+     * client_id, manager=me, favorite=1, parent_id (sous-projets d'un projet), top_level=1 (sans les sous-projets) ;
+     * include=notes,links (synchro du mobile) ; updated_since.
      * Tri : favoris, puis les plus récemment modifiés.
      */
     public function index(Request $request): AnonymousResourceCollection
@@ -47,6 +48,8 @@ class ProjectController extends Controller
             ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->integer('client_id')))
             ->when($request->input('manager') === 'me', fn ($q) => $q->where('manager_id', $user->id))
             ->when($request->boolean('favorite'), fn ($q) => $q->where('is_favorite', true))
+            ->when($request->filled('parent_id'), fn ($q) => $q->where('parent_id', $request->integer('parent_id')))
+            ->when($request->boolean('top_level'), fn ($q) => $q->whereNull('parent_id'))
             ->orderByDesc('is_favorite')
             ->latest('updated_at')
             ->orderByDesc('id');
@@ -111,6 +114,7 @@ class ProjectController extends Controller
             'notes.creator:id,firstname,lastname',
             'links.creator:id,firstname,lastname',
             'documents.creator:id,firstname,lastname',
+            'children:id,parent_id,name,status,client_id,client_branding',
         ])->loadCount(self::COUNTS);
     }
 }

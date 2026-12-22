@@ -1,7 +1,10 @@
 {{-- En-tête et pied de page des PDF (modèle des devis Dash3) : logo et nom à gauche, coordonnées à droite,
      filet bleu ; pied avec mentions légales (et banque si $bank).
      $neutral : document neutre, sans aucune information de l'entreprise.
+     $branded : document d'un sous-projet au nom du client du projet parent ($company est alors ce client) :
+     jamais les coordonnées bancaires de l'entreprise.
      Le numéro de page « Page 3 / 5 » est écrit par QuotePdf::paged() après le rendu. --}}
+@php $bank = ($branded ?? false) ? null : ($bank ?? null); @endphp
 @if (! ($neutral ?? false))
 <header>
     <table><tr>

@@ -21,6 +21,16 @@ class ProjectResource extends JsonResource
             'client' => $this->whenLoaded('client', fn () => $this->client
                 ? ['id' => $this->client->id, 'name' => $this->client->name]
                 : null),
+            // Sous-projets (un seul niveau) ; client_branding : documents au nom du client du projet parent
+            'parent_id' => $this->parent_id,
+            'parent' => $this->whenLoaded('parent', fn () => $this->parent
+                ? ['id' => $this->parent->id, 'name' => $this->parent->name, 'client' => $this->parent->relationLoaded('client') && $this->parent->client ? ['id' => $this->parent->client->id, 'name' => $this->parent->client->name] : null]
+                : null),
+            'client_branding' => (bool) $this->client_branding,
+            'children_count' => $this->whenCounted('children'),
+            'children' => $this->whenLoaded('children', fn () => $this->children->map(fn ($c) => [
+                'id' => $c->id, 'name' => $c->name, 'status' => ['value' => $c->status->value, 'label' => $c->status->label()], 'client_branding' => (bool) $c->client_branding,
+            ])->values()),
             'manager_id' => $this->manager_id,
             'manager' => $this->whenLoaded('manager', fn () => AttachmentResources::author($this->manager)),
             'start_date' => $this->start_date?->toDateString(),

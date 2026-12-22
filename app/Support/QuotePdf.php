@@ -42,7 +42,7 @@ final class QuotePdf
             'groupedQuotes.project:id,name', 'groupedQuotes.client.phones', 'groupedQuotes.client.emails',
             'groupedQuotes.sections' => fn ($q) => $q->where('is_visible', true), 'groupedQuotes.sections.lines',
         ]);
-        $company = Company::current();
+        $company = self::issuer($quote->project);
         $neutral ??= (bool) $quote->is_neutral;
         $signatureOn = ! $neutral && $quote->show_signature && ($company->signatureSettings()['quote'] ?? true);
 
@@ -68,7 +68,7 @@ final class QuotePdf
     public static function proposal(Quote $quote): DomPdf
     {
         return self::paged(Pdf::loadView('pdf.proposal', [
-            ...self::common(Company::current()),
+            ...self::common(self::issuer($quote->project)),
             ...self::proposalData($quote),
         ])->setPaper('a4'));
     }
@@ -133,7 +133,7 @@ final class QuotePdf
     public static function quantities(QuoteQuantities $quantities, ?bool $neutral = null): DomPdf
     {
         $quote = $quantities->quote->loadMissing(['client', 'project']);
-        $company = Company::current();
+        $company = self::issuer($quote->project);
 
         return self::paged(Pdf::loadView('pdf.quote_quantities', [
             ...self::common($company),
@@ -146,7 +146,7 @@ final class QuotePdf
     public static function deliveryNote(DeliveryNote $note): DomPdf
     {
         $note->load(['quote.client.phones', 'quote.project', 'lines']);
-        $company = Company::current();
+        $company = self::issuer($note->quote?->project);
         $signatureOn = $company->signatureSettings()['delivery_note'] ?? true;
 
         return self::paged(Pdf::loadView('pdf.delivery_note', [
@@ -165,8 +165,8 @@ final class QuotePdf
      */
     public static function invoice(Invoice $invoice, bool $tracking = true, bool $withoutTotal = false, bool $proposal = false): DomPdf
     {
-        $invoice->load(['client.phones', 'client.emails', 'project', 'quote', 'bankAccount', 'lines', 'payments', 'creditNotes']);
-        $company = Company::current();
+        $invoice->load(['client.phones', 'client.emails', 'project', 'quote.project', 'bankAccount', 'lines', 'payments', 'creditNotes']);
+        $company = self::issuer($invoice->project ?? $invoice->quote?->project);
         $signatureOn = $invoice->show_signature && ($company->signatureSettings()['invoice'] ?? true);
 
         return self::paged(Pdf::loadView('pdf.invoice', [
@@ -236,7 +236,7 @@ final class QuotePdf
     public static function creditNote(\App\Models\CreditNote $note): DomPdf
     {
         $note->load(['invoice.bankAccount', 'invoice.project', 'client.phones', 'client.emails']);
-        $company = Company::current();
+        $company = self::issuer($note->invoice?->project);
         $signatureOn = $company->signatureSettings()['invoice'] ?? true;
 
         return self::paged(Pdf::loadView('pdf.credit_note', [
@@ -250,7 +250,9 @@ final class QuotePdf
     /** @param  array<string, mixed>  $data */
     public static function projectSummary(array $data): DomPdf
     {
-        return self::paged(Pdf::loadView('pdf.project_summary', [...self::common(Company::current()), ...$data])->setPaper('a4'));
+        $project = $data['project'] ?? null;
+
+        return self::paged(Pdf::loadView('pdf.project_summary', [...self::common(self::issuer($project instanceof Project ? $project : null)), ...$data])->setPaper('a4'));
     }
 
     public static function purchaseOrder(Purchase $purchase): DomPdf
@@ -303,7 +305,7 @@ final class QuotePdf
         $photos = $images($journal->documents, 12);
 
         return self::paged(Pdf::loadView('pdf.journal', [
-            ...self::common(Company::current()),
+            ...self::common(self::issuer($journal->project)),
             'journal' => $journal,
             'photos' => $photos,
             'sectionPhotos' => $sectionPhotos,
@@ -314,7 +316,7 @@ final class QuotePdf
     public static function receptionReport(ReceptionReport $report): DomPdf
     {
         $report->load(['project.client', 'quote', 'systems.equipment', 'systems.building']);
-        $company = Company::current();
+        $company = self::issuer($report->project);
         $signatureOn = $company->signatureSettings()['acceptance'] ?? true;
         $logos = collect(ReceptionReport::PARTIES)->mapWithKeys(fn ($label, $key) => [$key => self::dataUri('public', $report->{"{$key}_logo_path"})]);
 
@@ -333,7 +335,7 @@ final class QuotePdf
         $sheet->load(['project.client', 'building', 'installedSystem', 'zones']);
         $rooms = Room::query()->whereIn('id', $sheet->zones->pluck('room_id')->filter())->with('level')->get()->keyBy('id');
 
-        return self::paged(Pdf::loadView('pdf.sheet', [...self::common(Company::current()), 'sheet' => $sheet, 'rooms' => $rooms])->setPaper('a4'));
+        return self::paged(Pdf::loadView('pdf.sheet', [...self::common(self::issuer($sheet->project)), 'sheet' => $sheet, 'rooms' => $rooms])->setPaper('a4'));
     }
 
     /**
@@ -361,7 +363,7 @@ final class QuotePdf
         $planImages = $project->plans->take(20)->mapWithKeys(fn ($p) => [$p->id => self::planPages($p)])->filter();
 
         return self::paged(Pdf::loadView('pdf.doe', [
-            ...self::common(Company::current()),
+            ...self::common(self::issuer($project)),
             'project' => $project,
             'places' => $places,
             'planImages' => $planImages,
@@ -378,7 +380,7 @@ final class QuotePdf
         }
 
         return self::paged(Pdf::loadView('pdf.rack', [
-            ...self::common(Company::current()),
+            ...self::common(self::issuer($rack->project)),
             'rack' => $rack,
             'project' => $rack->project,
             'faces' => $faces,
@@ -393,7 +395,7 @@ final class QuotePdf
         $project->loadMissing('client');
 
         return self::paged(Pdf::loadView('pdf.synoptic', [
-            ...self::common(Company::current()),
+            ...self::common(self::issuer($project)),
             ...($anonymous ? ['logo' => null] : []),
             'project' => $project,
             'anonymous' => $anonymous,
@@ -467,8 +469,12 @@ final class QuotePdf
     {
         $company = Company::current();
         if ($format === 'handover') {
+            // Liste de remise d'un seul sous-projet : à son nom s'il est réglé ainsi
+            $projects = $badges->pluck('project_id')->unique();
+            $project = $projects->count() === 1 && $projects->first() ? Project::find($projects->first()) : null;
+
             return self::paged(Pdf::loadView('pdf.badge_handover', [
-                ...self::common($company),
+                ...self::common(self::issuer($project)),
                 'badges' => $badges,
                 'statuses' => Badge::STATUSES,
             ])->setPaper('a4'));
@@ -542,7 +548,7 @@ final class QuotePdf
     public static function contract(Contract $contract): DomPdf
     {
         $contract->load(['client', 'project', 'lines']);
-        $company = Company::current();
+        $company = self::issuer($contract->project);
 
         $signatureOn = $company->signatureSettings()['contract'] ?? true;
 
@@ -710,9 +716,33 @@ final class QuotePdf
         return $pdf;
     }
 
+    /**
+     * Émetteur affiché sur un document : l'entreprise, ou pour un sous-projet réglé ainsi le client du
+     * projet parent (nom, adresse, premier téléphone et e-mail, logo), sans signature, cachet, banque,
+     * mentions légales ni conditions générales de l'entreprise. Instance non enregistrée.
+     */
+    public static function issuer(?Project $project): Company
+    {
+        $client = $project?->documentsClient();
+        if (! $client) {
+            return Company::current();
+        }
+        $client->loadMissing(['phones', 'emails']);
+
+        return (new Company)->forceFill([
+            'name' => $client->name,
+            'address' => $client->address,
+            'phone' => $client->phones->first()?->number,
+            'email' => $client->emails->first()?->address,
+            'logo_path' => $client->logo_path,
+        ]);
+    }
+
     private static function common(Company $company): array
     {
         return [
+            // Au nom du client (sous-projet) : pas de coordonnées bancaires de l'entreprise
+            'branded' => ! $company->exists,
             'company' => $company,
             'currency' => Settings::get('currency'),
             'logo' => self::dataUri('public', $company->logo_path),
@@ -748,7 +778,7 @@ final class QuotePdf
         $markers = $plan->markers->sortBy(fn ($m) => [$m->layerId() ?? PHP_INT_MAX, $m->page, $m->label ?? $m->equipment?->name])->values();
 
         return self::paged(Pdf::loadView('pdf.plan', [
-            ...self::common(Company::current()),
+            ...self::common(self::issuer($plan->project)),
             'plan' => $plan,
             'pages' => $pages,
             'markers' => $markers,
