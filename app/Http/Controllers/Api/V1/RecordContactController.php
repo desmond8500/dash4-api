@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 /**
  * Contacts liés à un projet ou à un devis : /api/v1/{projects|quotes}/{id}/contacts, puis /api/v1/record-contacts/{id}.
@@ -33,6 +34,34 @@ class RecordContactController extends Controller
         Gate::authorize('view', $parent);
 
         return RecordContactResource::collection($parent->linkedContacts()->with(self::RELATIONS)->get());
+    }
+
+    /**
+     * GET /api/v1/record-contacts/all?type=quotes — contacts liés de toutes les fiches visibles d'un type,
+     * 500 par page (copie hors ligne du mobile) ; `record_id` : la fiche.
+     */
+    public function all(Request $request): JsonResponse
+    {
+        $type = $request->validate(['type' => ['required', Rule::in(array_keys(self::TYPES))]])['type'];
+        $user = $request->user();
+        $class = self::TYPES[$type];
+        Gate::authorize('viewAny', $class);
+
+        $page = RecordContact::query()
+            ->whereHasMorph('contactable', [$class], fn ($q) => $q->visibleTo($user))
+            ->with([...self::RELATIONS, 'contactable'])
+            ->orderBy('contactable_id')->orderBy('position')->orderBy('id')->paginate(500);
+
+        $allowed = [];
+        $data = $page->getCollection()
+            ->filter(function (RecordContact $c) use (&$allowed, $user) {
+                return $c->contactable !== null
+                    && ($allowed[$c->contactable_id] ??= Gate::forUser($user)->allows('view', $c->contactable));
+            })
+            ->map(fn (RecordContact $c) => ['record_id' => (int) $c->contactable_id] + (new RecordContactResource($c))->resolve($request))
+            ->values();
+
+        return response()->json(['data' => $data, 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()]]);
     }
 
     /** POST — `contact_id`, `role` facultatif ; un contact déjà lié garde son lien (le rôle est mis à jour). */

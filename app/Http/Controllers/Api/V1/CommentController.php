@@ -15,6 +15,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 /**
  * Fil de commentaires d'une fiche : /api/v1/{type}/{id}/comments, puis /api/v1/comments/{comment}.
@@ -37,6 +38,37 @@ class CommentController extends Controller
         }
 
         return CommentResource::collection($query->limit(500)->get())->additional(['meta' => ['server_time' => now()->toIso8601String()]]);
+    }
+
+    /** Fiches dont les commentaires se lisent en une fois (copie hors ligne du mobile). */
+    public const BULK_TYPES = ['projects', 'tasks', 'journals', 'purchases', 'client-requests'];
+
+    /**
+     * GET /api/v1/comments/all?type=projects — commentaires de toutes les fiches visibles d'un type, 500 par page.
+     * Remplace une lecture par fiche au préchargement du mobile ; `record_id` : la fiche commentée.
+     */
+    public function all(Request $request): JsonResponse
+    {
+        $type = $request->validate(['type' => ['required', Rule::in(self::BULK_TYPES)]])['type'];
+        $user = $request->user();
+        $class = Attachable::TYPES[$type];
+        Gate::authorize('viewAny', $class);
+
+        $page = Comment::query()
+            ->whereHasMorph('commentable', [$class], fn ($q) => $q->visibleTo($user))
+            ->with(self::WITH)->orderBy('id')->paginate(500);
+
+        // La liste visible fait foi ; le droit de voir chaque fiche est vérifié en plus, comme pour une lecture seule
+        $allowed = [];
+        $data = $page->getCollection()
+            ->filter(function (Comment $c) use (&$allowed, $user) {
+                return $c->commentable !== null
+                    && ($allowed[$c->commentable_id] ??= Gate::forUser($user)->allows('view', $c->commentable));
+            })
+            ->map(fn (Comment $c) => ['record_id' => (int) $c->commentable_id] + (new CommentResource($c))->resolve($request))
+            ->values();
+
+        return response()->json(['data' => $data, 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()]]);
     }
 
     /** POST — `body`, `mentions` (ids), `client_uuid` (envoi hors ligne sans doublon). */

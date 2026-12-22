@@ -554,6 +554,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('{type}/{id}/contacts', [\App\Http\Controllers\Api\V1\RecordContactController::class, 'store']);
             Route::post('{type}/{id}/contacts/order', [\App\Http\Controllers\Api\V1\RecordContactController::class, 'reorder']);
         });
+        // Lectures groupées pour la copie hors ligne du mobile (une page au lieu d'un appel par fiche)
+        Route::get('comments/all', [CommentController::class, 'all']);
+        Route::get('record-contacts/all', [\App\Http\Controllers\Api\V1\RecordContactController::class, 'all']);
         Route::patch('record-contacts/{recordContact}', [\App\Http\Controllers\Api\V1\RecordContactController::class, 'update']);
         Route::delete('record-contacts/{recordContact}', [\App\Http\Controllers\Api\V1\RecordContactController::class, 'destroy']);
         Route::patch('comments/{comment}', [CommentController::class, 'update']);
