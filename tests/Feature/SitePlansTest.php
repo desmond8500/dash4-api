@@ -64,6 +64,39 @@ it('transforme un quantitatif en devis, une ligne par article', function () {
     $this->getJson("/api/v1/quantities/{$quantity['id']}")->assertJsonPath('data.quote.id', $quote['id']);
 });
 
+it('exporte un quantitatif de chantier en PDF, fusionné et détaillé par niveau', function () {
+    Sanctum::actingAs(userWithRole('manager'));
+    $project = Project::factory()->create(['client_id' => Client::factory()->create()->id]);
+    $article = Article::factory()->create(['designation' => 'Détecteur de fumée', 'reference' => 'DF-1']);
+    $site = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Bât A'])->json('data');
+    $buildingId = $site['buildings'][0]['id'];
+    $rdc = $this->postJson("/api/v1/buildings/{$buildingId}/levels", ['name' => 'RDC'])->json('data.buildings.0.levels.0.id');
+    $r1 = collect($this->postJson("/api/v1/buildings/{$buildingId}/levels", ['name' => 'R+1'])->json('data.buildings.0.levels'))->firstWhere('name', 'R+1')['id'];
+    $hall = $this->postJson("/api/v1/levels/{$rdc}/rooms", ['name' => 'Hall'])->json('data.buildings.0.levels.0.rooms.0.id');
+    $quantity = $this->postJson("/api/v1/projects/{$project->id}/quantities", ['name' => 'Détection incendie', 'rows' => [
+        ['article_id' => $article->id, 'quantity' => 4, 'room_id' => $hall],
+        ['article_id' => $article->id, 'quantity' => 2, 'level_id' => $rdc],
+        ['article_id' => $article->id, 'quantity' => 3, 'level_id' => $r1],
+        ['designation' => 'Câble 2 paires', 'unit' => 'm', 'quantity' => 120],
+    ]])->assertCreated()->json('data');
+
+    $data = \App\Support\QuantityReport::data(\App\Models\Quantity::find($quantity['id']));
+    expect($data['merged'])->toHaveCount(2)
+        ->and($data['merged'][0])->toMatchArray(['designation' => 'Détecteur de fumée', 'reference' => 'DF-1', 'quantity' => 9.0])
+        ->and(collect($data['levels'])->pluck('title')->all())->toBe(['Bât A › RDC', 'Bât A › R+1', 'Sans emplacement'])
+        ->and(collect($data['levels'][0]['rows'])->pluck('place')->all())->toBe(['Sur le niveau', 'Hall'])
+        ->and($data['levels'][0]['totals'][0]['quantity'])->toBe(6.0)
+        ->and($data['places'])->toBe(3);
+    expect(\App\Support\QuantityReport::data(\App\Models\Quantity::find($quantity['id']), 'merged')['levels'])->toBeNull();
+
+    foreach (['both', 'merged', 'levels'] as $mode) {
+        $pdf = $this->get("/api/v1/quantities/{$quantity['id']}/pdf?mode={$mode}")->assertOk();
+        expect(substr($pdf->getContent(), 0, 4))->toBe('%PDF');
+    }
+    expect((string) $this->get("/api/v1/quantities/{$quantity['id']}/pdf?mode=levels")->headers->get('content-disposition'))->toContain('par niveau');
+    $this->getJson("/api/v1/quantities/{$quantity['id']}/pdf?mode=prix")->assertJsonValidationErrors('mode');
+});
+
 it('rédige une fiche de zones et édite le DOE du chantier', function () {
     $pm = userWithRole('project_manager');
     $project = Project::factory()->create(['manager_id' => $pm->id]);

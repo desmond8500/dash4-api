@@ -388,6 +388,22 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
+    /**
+     * Quantitatif de chantier en PDF : `merged` (fusionné), `levels` (détaillé par niveau) ou `both`.
+     * Aucun prix. Au nom du client du projet parent pour un sous-projet réglé ainsi.
+     */
+    public static function siteQuantity(\App\Models\Quantity $quantity, string $mode = 'both'): DomPdf
+    {
+        $quantity->load(['rows.article:id,designation,reference,unit', 'project.client', 'building:id,name', 'installedSystem:id,name']);
+
+        return self::paged(Pdf::loadView('pdf.site_quantity', [
+            ...self::common(self::issuer($quantity->project)),
+            'quantity' => $quantity,
+            'mode' => $mode,
+            ...QuantityReport::data($quantity, $mode),
+        ])->setPaper('a4'));
+    }
+
     /** Synoptique des bâtiments (niveaux, pièces, et au choix les équipements), en A4 paysage. Aucun prix. */
     /** `$anonymous` : sans aucune information de l'entreprise (logo, nom, coordonnées, mentions) ; le chantier et le client restent. */
     public static function synoptic(Project $project, ?int $buildingId, bool $withEquipment, bool $anonymous = false): DomPdf

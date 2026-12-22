@@ -9,7 +9,11 @@ use App\Models\Article;
 use App\Models\Project;
 use App\Models\Quantity;
 use App\Models\Room;
+use App\Support\PdfName;
+use App\Support\QuantityReport;
+use App\Support\QuotePdf;
 use App\Support\QuoteEditing;
+use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -81,6 +85,21 @@ class QuantityController extends Controller
     }
 
     /** POST /api/v1/quantities/{id}/quote — crée un devis brouillon sur le projet (quotes.create). */
+    /**
+     * GET /api/v1/quantities/{id}/pdf — mode=both (défaut), merged (fusionné) ou levels (détaillé par
+     * niveau) ; inline=1 (affiché). Aucun prix.
+     */
+    public function pdf(Request $request, Quantity $quantity): Response
+    {
+        $this->authorize('view', $quantity);
+        $mode = $request->validate(['mode' => ['sometimes', Rule::in(QuantityReport::MODES)]])['mode'] ?? 'both';
+        $pdf = QuotePdf::siteQuantity($quantity, $mode);
+        $suffix = ['both' => '', 'merged' => ' fusionné', 'levels' => ' par niveau'][$mode];
+        $name = PdfName::project($quantity->project->loadMissing('client'), 'Quantitatif '.$quantity->name.$suffix);
+
+        return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
+    }
+
     public function toQuote(Request $request, Quantity $quantity): JsonResponse
     {
         $this->authorize('view', $quantity);

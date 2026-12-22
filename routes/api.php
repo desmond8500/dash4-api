@@ -259,6 +259,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::patch('quantities/{quantity}', [QuantityController::class, 'update']);
         Route::delete('quantities/{quantity}', [QuantityController::class, 'destroy']);
         Route::post('quantities/{quantity}/quote', [QuantityController::class, 'toQuote']);
+        Route::get('quantities/{quantity}/pdf', [QuantityController::class, 'pdf']);
         Route::get('projects/{project}/sheets', [SheetController::class, 'index']);
         Route::post('projects/{project}/sheets', [SheetController::class, 'store']);
         Route::get('sheets/{sheet}', [SheetController::class, 'show']);
