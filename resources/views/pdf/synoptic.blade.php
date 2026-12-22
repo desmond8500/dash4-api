@@ -1,12 +1,14 @@
 @php
     $theme = \App\Support\PdfTheme::for('synoptic');
     $perRow = $withEquipment ? 4 : 6;
+    // Anonyme : ni projet, ni client, ni adresse (bâtiments déjà renommés par BuildingSynoptic::anonymize)
+    $anonymous = $anonymous ?? false;
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-<title>Synoptique — {{ $project->name }}</title>
+<title>Synoptique{{ $anonymous ? '' : ' — '.$project->name }}</title>
 @include('pdf.partials.styles', ['theme' => $theme])
 <style>
     @page { margin: 28mm 12mm 20mm 12mm; }
@@ -69,7 +71,9 @@
     @if ($bi > 0)<div class="page-break"></div>@endif
     <div class="title">
         <h1>Synoptique — {{ $b['name'] }}</h1>
-        <div class="sub">{{ $project->name }}@if ($project->client) · {{ $project->client->name }}@endif @if ($project->address) · {{ $project->address }}@endif</div>
+        @unless ($anonymous)
+            <div class="sub">{{ $project->name }}@if ($project->client) · {{ $project->client->name }}@endif @if ($project->address) · {{ $project->address }}@endif</div>
+        @endunless
         <div class="facts">
             {{ count($b['levels']) }} niveau(x) · {{ $b['rooms_count'] }} pièce(s)
             @if ($withEquipment) · {{ $b['count'] }} équipement(s)@endif
@@ -154,7 +158,7 @@
         </table>
     @endif
 @empty
-    <h1>Synoptique — {{ $project->name }}</h1>
+    <h1>Synoptique{{ $anonymous ? '' : ' — '.$project->name }}</h1>
     <p class="muted">Aucun bâtiment renseigné : ajoutez-les dans l'onglet Chantier du projet.</p>
 @endforelse
 

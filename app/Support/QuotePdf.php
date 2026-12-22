@@ -387,14 +387,20 @@ final class QuotePdf
     }
 
     /** Synoptique des bâtiments (niveaux, pièces, et au choix les équipements), en A4 paysage. Aucun prix. */
-    public static function synoptic(Project $project, ?int $buildingId, bool $withEquipment): DomPdf
+    /** `$anonymous` : sans projet, client, adresse ni description, bâtiments numérotés (à montrer à un tiers). */
+    public static function synoptic(Project $project, ?int $buildingId, bool $withEquipment, bool $anonymous = false): DomPdf
     {
         $project->loadMissing('client');
+        $data = BuildingSynoptic::data($project, $buildingId, $withEquipment);
+        if ($anonymous) {
+            $data = BuildingSynoptic::anonymize($data);
+        }
 
         return self::paged(Pdf::loadView('pdf.synoptic', [
             ...self::common(Company::current()),
             'project' => $project,
-            ...BuildingSynoptic::data($project, $buildingId, $withEquipment),
+            'anonymous' => $anonymous,
+            ...$data,
         ])->setPaper('a4', 'landscape'));
     }
 

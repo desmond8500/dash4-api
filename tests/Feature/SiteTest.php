@@ -273,10 +273,26 @@ it('édite le synoptique d\'un bâtiment en PDF, avec ou sans les équipements',
         ->and(substr($with->getContent(), 0, 4))->toBe('%PDF')
         ->and(substr($without->getContent(), 0, 4))->toBe('%PDF');
 
+    // Anonyme : ni projet, ni client, ni adresse, ni nom de bâtiment — dans le PDF comme dans le nom du fichier
+    $anon = \App\Support\BuildingSynoptic::anonymize($data);
+    expect($anon['buildings'][0]['name'])->toBe('Bâtiment')
+        ->and($anon['buildings'][0]['description'])->toBeNull()
+        ->and($anon['buildings'][0]['levels'])->toBe($tour['levels']);
+    $html = view('pdf.synoptic', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'project' => $project->fresh()->load('client'),
+        'anonymous' => true, ...$anon])->render();
+    expect($html)->not->toContain($project->name)->not->toContain($tour['name'])->toContain('Caméra dôme');
+    if ($project->client) {
+        expect($html)->not->toContain($project->client->name);
+    }
+    $anonPdf = $this->get("/api/v1/projects/{$project->id}/synoptic?building_id={$buildingId}&equipment=1&anonymous=1")->assertOk();
+    expect(substr($anonPdf->getContent(), 0, 4))->toBe('%PDF')
+        ->and((string) $anonPdf->headers->get('content-disposition'))->toContain('Synoptique anonyme')->not->toContain(\Illuminate\Support\Str::ascii($project->name));
+
     // Exemples pour la vérification à l'œil (récupérés par l'intégration continue)
     $dir = storage_path('framework/testing/pdf-samples');
     @mkdir($dir, 0777, true);
     file_put_contents("$dir/synoptique-avec-equipements.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), $buildingId, true)->output());
+    file_put_contents("$dir/synoptique-anonyme.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), $buildingId, true, true)->output());
     file_put_contents("$dir/synoptique-sans-equipements.pdf", \App\Support\QuotePdf::synoptic($project->fresh(), null, false)->output());
     if (getenv('PDF_SAMPLES_HTML')) {
         // HTML du synoptique dans le journal de la CI (vérification de la mise en page hors CI)
