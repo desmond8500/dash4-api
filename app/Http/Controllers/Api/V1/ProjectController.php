@@ -22,7 +22,7 @@ class ProjectController extends Controller
      * GET /api/v1/projects
      * Filtres : search, status (liste séparée par des virgules), active=1 (à venir, en cours, en pause),
      * client_id, manager=me, favorite=1, parent_id (sous-projets d'un projet), top_level=1 (sans les sous-projets) ;
-     * include=notes,links (synchro du mobile) ; updated_since.
+     * include=notes,links (synchro du mobile), children (sous-projets visibles, listés sous leur parent) ; updated_since.
      * Tri : favoris, puis les plus récemment modifiés.
      */
     public function index(Request $request): AnonymousResourceCollection
@@ -30,8 +30,12 @@ class ProjectController extends Controller
         $this->authorize('viewAny', Project::class);
         $user = $request->user();
 
-        $include = array_intersect(explode(',', (string) $request->input('include')), ['notes', 'links']);
+        $requested = explode(',', (string) $request->input('include'));
+        $include = array_intersect($requested, ['notes', 'links']);
         $with = [...self::RELATIONS, ...array_map(fn ($r) => "{$r}.creator:id,firstname,lastname", $include)];
+        if (in_array('children', $requested, true)) {
+            $with['children'] = self::visibleChildren($user);
+        }
 
         $query = Project::query()
             ->visibleTo($user)
@@ -114,7 +118,14 @@ class ProjectController extends Controller
             'notes.creator:id,firstname,lastname',
             'links.creator:id,firstname,lastname',
             'documents.creator:id,firstname,lastname',
-            'children:id,parent_id,name,status,client_id,client_branding',
+            'children' => self::visibleChildren(request()->user()),
         ])->loadCount(self::COUNTS);
+    }
+
+    /** Sous-projets que le compte peut voir, avec leur client et leur chef de projet. */
+    private static function visibleChildren(?\App\Models\User $user): \Closure
+    {
+        return fn ($q) => $q->when($user, fn ($w) => $w->visibleTo($user))
+            ->with(['client:id,name', 'manager:id,firstname,lastname']);
     }
 }

@@ -29,6 +29,12 @@ it('crée des sous-projets et bascule un projet existant en sous-projet', functi
     expect($this->getJson("/api/v1/projects?parent_id={$parent->id}")->json('data.*.name'))->toEqualCanonicalizing(['Hôtel — vidéo', 'Agence Thiès'])
         ->and($this->getJson('/api/v1/projects?top_level=1')->json('data.*.id'))->not->toContain($sub['id']);
 
+    // Liste : les sous-projets sous leur parent
+    $list = collect($this->getJson('/api/v1/projects?top_level=1&include=children&per_page=100')->json('data'))->keyBy('id');
+    expect($list->has($sub['id']))->toBeFalse()
+        ->and(collect($list[$parent->id]['children'])->pluck('name')->all())->toBe(['Agence Thiès', 'Hôtel — vidéo'])
+        ->and(collect($list[$parent->id]['children'])->firstWhere('name', 'Hôtel — vidéo')['client']['name'])->toBe('Hôtel Teranga');
+
     $this->patchJson("/api/v1/projects/{$other->id}", ['parent_id' => null])->assertOk()->assertJsonPath('data.parent_id', null);
 });
 

@@ -30,6 +30,10 @@ class ProjectResource extends JsonResource
             'children_count' => $this->whenCounted('children'),
             'children' => $this->whenLoaded('children', fn () => $this->children->map(fn ($c) => [
                 'id' => $c->id, 'name' => $c->name, 'status' => ['value' => $c->status->value, 'label' => $c->status->label()], 'client_branding' => (bool) $c->client_branding,
+                'client' => $c->relationLoaded('client') && $c->client ? ['id' => $c->client->id, 'name' => $c->client->name] : null,
+                'manager' => $c->relationLoaded('manager') && $c->manager ? ['id' => $c->manager->id, 'full_name' => trim($c->manager->firstname.' '.$c->manager->lastname)] : null,
+                'start_date' => $c->start_date?->toDateString(),
+                'end_date' => $c->end_date?->toDateString(),
             ])->values()),
             'manager_id' => $this->manager_id,
             'manager' => $this->whenLoaded('manager', fn () => AttachmentResources::author($this->manager)),
