@@ -1,17 +1,17 @@
 @php
     $theme = \App\Support\PdfTheme::for('synoptic');
     $perRow = $withEquipment ? 4 : 6;
-    // Anonyme : ni projet, ni client, ni adresse (bâtiments déjà renommés par BuildingSynoptic::anonymize)
+    // Anonyme : sans aucune information de l'entreprise (en-tête et pied de page) ; chantier et client gardés
     $anonymous = $anonymous ?? false;
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-<title>Synoptique{{ $anonymous ? '' : ' — '.$project->name }}</title>
+<title>Synoptique — {{ $project->name }}</title>
 @include('pdf.partials.styles', ['theme' => $theme])
 <style>
-    @page { margin: 28mm 12mm 20mm 12mm; }
+    @page { margin: {{ $anonymous ? '12mm 12mm 14mm 12mm' : '28mm 12mm 20mm 12mm' }}; }
     .page-break { page-break-before: always; }
     .title { margin-bottom: 3mm; }
     .title h1 { margin: 0; }
@@ -48,7 +48,7 @@
 </style>
 </head>
 <body>
-@include('pdf.partials.header_footer', ['bank' => null])
+@include('pdf.partials.header_footer', ['bank' => null, 'neutral' => $anonymous])
 
 @php
     $equipmentList = function (array $items) {
@@ -71,9 +71,7 @@
     @if ($bi > 0)<div class="page-break"></div>@endif
     <div class="title">
         <h1>Synoptique — {{ $b['name'] }}</h1>
-        @unless ($anonymous)
-            <div class="sub">{{ $project->name }}@if ($project->client) · {{ $project->client->name }}@endif @if ($project->address) · {{ $project->address }}@endif</div>
-        @endunless
+        <div class="sub">{{ $project->name }}@if ($project->client) · {{ $project->client->name }}@endif @if ($project->address) · {{ $project->address }}@endif</div>
         <div class="facts">
             {{ count($b['levels']) }} niveau(x) · {{ $b['rooms_count'] }} pièce(s)
             @if ($withEquipment) · {{ $b['count'] }} équipement(s)@endif
@@ -158,7 +156,7 @@
         </table>
     @endif
 @empty
-    <h1>Synoptique{{ $anonymous ? '' : ' — '.$project->name }}</h1>
+    <h1>Synoptique — {{ $project->name }}</h1>
     <p class="muted">Aucun bâtiment renseigné : ajoutez-les dans l'onglet Chantier du projet.</p>
 @endforelse
 

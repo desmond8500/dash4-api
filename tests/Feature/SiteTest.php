@@ -273,20 +273,17 @@ it('édite le synoptique d\'un bâtiment en PDF, avec ou sans les équipements',
         ->and(substr($with->getContent(), 0, 4))->toBe('%PDF')
         ->and(substr($without->getContent(), 0, 4))->toBe('%PDF');
 
-    // Anonyme : ni projet, ni client, ni adresse, ni nom de bâtiment — dans le PDF comme dans le nom du fichier
-    $anon = \App\Support\BuildingSynoptic::anonymize($data);
-    expect($anon['buildings'][0]['name'])->toBe('Bâtiment')
-        ->and($anon['buildings'][0]['description'])->toBeNull()
-        ->and($anon['buildings'][0]['levels'])->toBe($tour['levels']);
-    $html = view('pdf.synoptic', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'project' => $project->fresh()->load('client'),
-        'anonymous' => true, ...$anon])->render();
-    expect($html)->not->toContain($project->name)->not->toContain($tour['name'])->toContain('Caméra dôme');
-    if ($project->client) {
-        expect($html)->not->toContain($project->client->name);
-    }
+    // Anonyme : aucune information de l'entreprise ; le chantier, le client et les bâtiments restent
+    $company = \App\Models\Company::current();
+    $company->forceFill(['name' => 'Société Témoin', 'email' => 'contact@temoin.test', 'ninea' => '0099887'])->save();
+    $render = fn (bool $anonymous) => view('pdf.synoptic', ['company' => $company->fresh(), 'currency' => 'XOF', 'logo' => null, 'project' => $project->fresh()->load('client'),
+        'anonymous' => $anonymous, ...$data])->render();
+    expect($render(false))->toContain('Société Témoin')->toContain('0099887');
+    expect($render(true))->not->toContain('Société Témoin')->not->toContain('contact@temoin.test')->not->toContain('0099887')
+        ->toContain($project->name)->toContain($tour['name'])->toContain('Caméra dôme');
     $anonPdf = $this->get("/api/v1/projects/{$project->id}/synoptic?building_id={$buildingId}&equipment=1&anonymous=1")->assertOk();
     expect(substr($anonPdf->getContent(), 0, 4))->toBe('%PDF')
-        ->and((string) $anonPdf->headers->get('content-disposition'))->toContain('Synoptique anonyme')->not->toContain(\Illuminate\Support\Str::ascii($project->name));
+        ->and((string) $anonPdf->headers->get('content-disposition'))->toContain('Synoptique anonyme');
 
     // Exemples pour la vérification à l'œil (récupérés par l'intégration continue)
     $dir = storage_path('framework/testing/pdf-samples');

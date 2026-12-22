@@ -12,8 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * GET /api/v1/projects/{project}/synoptic — synoptique des bâtiments en PDF :
- * building_id (un seul bâtiment, sinon tous), equipment=1 (avec les équipements), anonymous=1 (sans projet,
- * client, adresse ni nom de bâtiment, pour le montrer à un tiers), inline=1 (affiché).
+ * building_id (un seul bâtiment, sinon tous), equipment=1 (avec les équipements), anonymous=1 (sans aucune
+ * information de l'entreprise : logo, nom, coordonnées, mentions ; chantier et client gardés), inline=1 (affiché).
  */
 class SynopticController extends Controller
 {
@@ -27,10 +27,9 @@ class SynopticController extends Controller
         $withEquipment = $request->boolean('equipment');
         $anonymous = $request->boolean('anonymous');
         $pdf = QuotePdf::synoptic($project, $buildingId, $withEquipment, $anonymous);
-        $building = $buildingId && ! $anonymous ? $project->buildings()->find($buildingId)?->name : null;
+        $building = $buildingId ? $project->buildings()->find($buildingId)?->name : null;
         $type = 'Synoptique'.($anonymous ? ' anonyme' : '').($building ? ' '.$building : '').($withEquipment ? ' avec équipements' : '');
-        // Anonyme : le nom du fichier ne trahit pas le projet non plus
-        $name = $anonymous ? PdfName::report(now(), $type) : PdfName::project($project->loadMissing('client'), $type);
+        $name = PdfName::project($project->loadMissing('client'), $type);
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
     }

@@ -126,24 +126,6 @@ class BuildingSynoptic
     }
 
     /**
-     * Version anonyme, à montrer à un tiers (prospect, fournisseur) : bâtiments renommés
-     * « Bâtiment 1, 2… », sans description. Niveaux, pièces et équipements gardent leur nom.
-     *
-     * @param  array<string, mixed>  $data  ce que renvoie data()
-     * @return array<string, mixed>
-     */
-    public static function anonymize(array $data): array
-    {
-        $data['buildings'] = array_map(
-            fn (array $b, int $i) => ['name' => count($data['buildings']) > 1 ? 'Bâtiment '.($i + 1) : 'Bâtiment', 'description' => null] + $b,
-            $data['buildings'],
-            array_keys($data['buildings']),
-        );
-
-        return $data;
-    }
-
-    /**
      * Niveaux du plus haut au plus bas : par leur nom quand tous sont reconnus (R+2, RDC, SS1…),
      * sinon l'ordre du chantier à l'envers (les niveaux sont saisis du bas vers le haut).
      *
