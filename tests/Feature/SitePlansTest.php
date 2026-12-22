@@ -97,6 +97,39 @@ it('exporte un quantitatif de chantier en PDF, fusionné et détaillé par nivea
     $this->getJson("/api/v1/quantities/{$quantity['id']}/pdf?mode=prix")->assertJsonValidationErrors('mode');
 });
 
+it('exporte les systèmes du chantier en PDF, fusionnés et détaillés par niveau', function () {
+    Sanctum::actingAs(userWithRole('manager'));
+    $project = Project::factory()->create(['client_id' => Client::factory()->create()->id]);
+    $site = $this->postJson("/api/v1/projects/{$project->id}/buildings", ['name' => 'Bât A'])->json('data');
+    $buildingId = $site['buildings'][0]['id'];
+    $rdc = $this->postJson("/api/v1/buildings/{$buildingId}/levels", ['name' => 'RDC'])->json('data.buildings.0.levels.0.id');
+    $r1 = collect($this->postJson("/api/v1/buildings/{$buildingId}/levels", ['name' => 'R+1'])->json('data.buildings.0.levels'))->firstWhere('name', 'R+1')['id'];
+    $hall = $this->postJson("/api/v1/levels/{$rdc}/rooms", ['name' => 'Hall'])->json('data.buildings.0.levels.0.rooms.0.id');
+    $video = collect($this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Vidéosurveillance'])->json('data.systems'))->firstWhere('name', 'Vidéosurveillance')['id'];
+    $fire = collect($this->postJson("/api/v1/projects/{$project->id}/installed-systems", ['name' => 'Incendie'])->json('data.systems'))->firstWhere('name', 'Incendie')['id'];
+    $this->postJson("/api/v1/installed-systems/{$video}/equipment", ['name' => 'Caméra dôme', 'model' => 'DS-2CD', 'quantity' => 2, 'room_id' => $hall])->assertSuccessful();
+    $this->postJson("/api/v1/installed-systems/{$video}/equipment", ['name' => 'Caméra dôme', 'model' => 'DS-2CD', 'quantity' => 1, 'level_id' => $r1])->assertSuccessful();
+    $this->postJson("/api/v1/installed-systems/{$fire}/equipment", ['name' => 'Détecteur optique', 'quantity' => 3, 'level_id' => $rdc])->assertSuccessful();
+    $this->postJson("/api/v1/installed-systems/{$fire}/equipment", ['name' => 'Sirène', 'quantity' => 1])->assertSuccessful();
+    $this->postJson("/api/v1/installed-systems/{$fire}/equipment", ['name' => 'Ancien détecteur', 'quantity' => 5, 'level_id' => $rdc, 'status' => 'removed'])->assertSuccessful();
+
+    $data = \App\Support\SystemsReport::data($project->fresh());
+    expect(collect($data['systems'])->pluck('count', 'name')->all())->toBe(['Vidéosurveillance' => 3, 'Incendie' => 4])
+        ->and($data['merged'][0])->toMatchArray(['system' => 'Vidéosurveillance'])
+        ->and($data['merged'][0]['rows'][0])->toMatchArray(['designation' => 'Caméra dôme', 'reference' => 'DS-2CD', 'quantity' => 3])
+        ->and(collect($data['levels'])->pluck('title')->all())->toBe(['Bât A › RDC', 'Bât A › R+1', 'Sans emplacement'])
+        ->and(collect($data['levels'][0]['rows'])->pluck('place')->all())->toBe(['Sur le niveau', 'Hall'])
+        ->and(collect($data['levels'][0]['rows'])->pluck('designation')->all())->not->toContain('Ancien détecteur');
+    expect(\App\Support\SystemsReport::data($project->fresh(), $fire, 'merged'))->toMatchArray(['levels' => null])
+        ->and(\App\Support\SystemsReport::data($project->fresh(), $fire, 'merged')['systems'])->toHaveCount(1);
+
+    foreach (['both', 'merged', 'levels'] as $mode) {
+        expect(substr($this->get("/api/v1/projects/{$project->id}/systems-pdf?mode={$mode}")->assertOk()->getContent(), 0, 4))->toBe('%PDF');
+    }
+    expect((string) $this->get("/api/v1/projects/{$project->id}/systems-pdf?mode=levels&system_id={$fire}")->assertOk()->headers->get('content-disposition'))->toContain('Incendie');
+    $this->getJson("/api/v1/projects/{$project->id}/systems-pdf?mode=prix")->assertJsonValidationErrors('mode');
+});
+
 it('rédige une fiche de zones et édite le DOE du chantier', function () {
     $pm = userWithRole('project_manager');
     $project = Project::factory()->create(['manager_id' => $pm->id]);

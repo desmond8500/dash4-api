@@ -404,6 +404,22 @@ final class QuotePdf
         ])->setPaper('a4'));
     }
 
+    /**
+     * Systèmes du chantier en PDF : `merged` (fusionné), `levels` (détaillé par niveau) ou `both` ;
+     * un système ou tous. Aucun prix. Au nom du client du projet parent pour un sous-projet réglé ainsi.
+     */
+    public static function siteSystems(Project $project, ?int $systemId, string $mode = 'both'): DomPdf
+    {
+        $project->loadMissing('client');
+
+        return self::paged(Pdf::loadView('pdf.site_systems', [
+            ...self::common(self::issuer($project)),
+            'project' => $project,
+            'mode' => $mode,
+            ...SystemsReport::data($project, $systemId, $mode),
+        ])->setPaper('a4'));
+    }
+
     /** Synoptique des bâtiments (niveaux, pièces, et au choix les équipements), en A4 paysage. Aucun prix. */
     /** `$anonymous` : sans aucune information de l'entreprise (logo, nom, coordonnées, mentions) ; le chantier et le client restent. */
     public static function synoptic(Project $project, ?int $buildingId, bool $withEquipment, bool $anonymous = false): DomPdf
