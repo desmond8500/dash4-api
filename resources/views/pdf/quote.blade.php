@@ -103,15 +103,6 @@
 
 @if ($quote->payment_terms)<div class="avoid-break" style="margin-top:5mm"><strong>Modalités de paiement</strong><div class="md">@markdown($quote->payment_terms)</div></div>@endif
 
-<div class="avoid-break" style="margin-top:8mm">
-    <table><tr>
-        <td style="width:50%"></td>
-        <td class="box" style="height:25mm; vertical-align:top">
-            <strong>Bon pour accord</strong> — date, nom, signature et cachet du client
-        </td>
-    </tr></table>
-</div>
-
 @if ($quote->isGrouped())
     @foreach ($quote->groupedQuotes as $grouped)
     <div style="page-break-before: always">

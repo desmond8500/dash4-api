@@ -165,6 +165,8 @@ it('PDF de la facture du devis groupé : la liste des devis en première page, p
     $html = view('pdf.invoice', ['company' => \App\Models\Company::current(), 'currency' => 'XOF', 'logo' => null, 'invoice' => $invoice,
         'signature' => null, 'stamp' => null, 'tracking' => QuotePdf::invoiceTracking($invoice), ...$grouped])->render();
 
+    expect($html)->not->toContain('Bon pour accord');
+
     // Première page : la facture avec la liste des devis, sans leurs lignes
     $first = substr($html, 0, strpos($html, 'page-break-before'));
     expect($first)->toContain('Facture')->toContain($a['number'])->toContain($b['number'])->toContain('Remplacement moniteur')

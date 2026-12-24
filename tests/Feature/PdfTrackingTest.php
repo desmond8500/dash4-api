@@ -91,4 +91,6 @@ it('liste les documents joints sous le devis', function () {
     expect(strpos($html, 'Bon de commande CBAO'))->toBeLessThan(strpos($html, 'Plan RDC'));
 
     expect($render(Quote::factory()->create()))->not->toContain('Documents joints');
+    // Pas de cadre « Bon pour accord » à signer par le client
+    expect($html)->not->toContain('Bon pour accord');
 });
