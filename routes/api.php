@@ -75,6 +75,7 @@ use App\Http\Controllers\Api\V1\CvController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\ReplaySafe;
 use App\Support\Attachable;
 use Illuminate\Support\Facades\Route;
 
@@ -194,22 +195,22 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Suivi de chantier : bâtiments, systèmes installés, équipements, avancement, PV de réception
         Route::get('projects/{project}/summary-pdf', \App\Http\Controllers\Api\V1\ProjectSummaryController::class);
         Route::get('projects/{project}/site', [SiteController::class, 'show']);
-        Route::post('projects/{project}/buildings', [SiteController::class, 'storeBuilding']);
+        Route::post('projects/{project}/buildings', [SiteController::class, 'storeBuilding'])->middleware(ReplaySafe::class);
         Route::patch('buildings/{building}', [SiteController::class, 'updateBuilding']);
         Route::delete('buildings/{building}', [SiteController::class, 'destroyBuilding']);
-        Route::post('buildings/{building}/levels', [SiteController::class, 'storeLevel']);
-        Route::post('buildings/{building}/levels/generate', [SiteController::class, 'generateLevels']);
+        Route::post('buildings/{building}/levels', [SiteController::class, 'storeLevel'])->middleware(ReplaySafe::class);
+        Route::post('buildings/{building}/levels/generate', [SiteController::class, 'generateLevels'])->middleware(ReplaySafe::class);
         Route::patch('levels/{level}', [SiteController::class, 'updateLevel']);
         Route::delete('levels/{level}', [SiteController::class, 'destroyLevel']);
-        Route::post('levels/{level}/rooms', [SiteController::class, 'storeRoom']);
-        Route::post('buildings/{building}/rooms/generate', [SiteController::class, 'generateRooms']);
+        Route::post('levels/{level}/rooms', [SiteController::class, 'storeRoom'])->middleware(ReplaySafe::class);
+        Route::post('buildings/{building}/rooms/generate', [SiteController::class, 'generateRooms'])->middleware(ReplaySafe::class);
         Route::patch('rooms/{room}', [SiteController::class, 'updateRoom']);
         Route::delete('rooms/{room}', [SiteController::class, 'destroyRoom']);
         Route::get('systems', [SiteController::class, 'systems']);
-        Route::post('systems', [SiteController::class, 'storeSystem']);
+        Route::post('systems', [SiteController::class, 'storeSystem'])->middleware(ReplaySafe::class);
         Route::patch('systems/{system}', [SiteController::class, 'updateSystem']);
         Route::delete('systems/{system}', [SiteController::class, 'destroySystem']);
-        Route::post('projects/{project}/installed-systems', [InstalledSystemController::class, 'store']);
+        Route::post('projects/{project}/installed-systems', [InstalledSystemController::class, 'store'])->middleware(ReplaySafe::class);
         Route::patch('installed-systems/{installedSystem}', [InstalledSystemController::class, 'update']);
         Route::delete('installed-systems/{installedSystem}', [InstalledSystemController::class, 'destroy']);
         Route::post('installed-systems/{installedSystem}/progress', [InstalledSystemController::class, 'storeProgress']);
@@ -218,7 +219,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::patch('equipment/{equipment}', [InstalledSystemController::class, 'updateEquipment']);
         Route::post('equipment/{equipment}/split', [InstalledSystemController::class, 'splitEquipment']);
         // Baies (racks) du chantier et leurs éléments
-        Route::post('projects/{project}/racks', [\App\Http\Controllers\Api\V1\RackController::class, 'store']);
+        Route::post('projects/{project}/racks', [\App\Http\Controllers\Api\V1\RackController::class, 'store'])->middleware(ReplaySafe::class);
         Route::patch('racks/{rack}', [\App\Http\Controllers\Api\V1\RackController::class, 'update']);
         Route::delete('racks/{rack}', [\App\Http\Controllers\Api\V1\RackController::class, 'destroy']);
         Route::get('racks/{rack}/pdf', [\App\Http\Controllers\Api\V1\RackController::class, 'pdf']);
@@ -227,7 +228,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('rack-items/{item}', [\App\Http\Controllers\Api\V1\RackController::class, 'destroyItem']);
         Route::delete('equipment/{equipment}', [InstalledSystemController::class, 'destroyEquipment']);
         Route::get('projects/{project}/reception-reports', [ReceptionReportController::class, 'index']);
-        Route::post('projects/{project}/reception-reports', [ReceptionReportController::class, 'store']);
+        Route::post('projects/{project}/reception-reports', [ReceptionReportController::class, 'store'])->middleware(ReplaySafe::class);
         Route::get('reception-reports/{receptionReport}', [ReceptionReportController::class, 'show']);
         Route::patch('reception-reports/{receptionReport}', [ReceptionReportController::class, 'update']);
         Route::delete('reception-reports/{receptionReport}', [ReceptionReportController::class, 'destroy']);
@@ -236,7 +237,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('reception-reports/{receptionReport}/pdf', [ReceptionReportController::class, 'pdf']);
         Route::get('plans', [PlanController::class, 'all']);
         Route::get('projects/{project}/plans', [PlanController::class, 'index']);
-        Route::post('projects/{project}/plans', [PlanController::class, 'store']);
+        Route::post('projects/{project}/plans', [PlanController::class, 'store'])->middleware(ReplaySafe::class);
         Route::patch('plans/{plan}', [PlanController::class, 'update']);
         Route::delete('plans/{plan}', [PlanController::class, 'destroy']);
         Route::get('plans/{plan}/file', [PlanController::class, 'file']);
@@ -254,14 +255,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('plan-icons/{planIcon}/file', [PlanIconController::class, 'file']);
         Route::delete('plan-markers/{marker}', [PlanController::class, 'destroyMarker']);
         Route::get('projects/{project}/quantities', [QuantityController::class, 'index']);
-        Route::post('projects/{project}/quantities', [QuantityController::class, 'store']);
+        Route::post('projects/{project}/quantities', [QuantityController::class, 'store'])->middleware(ReplaySafe::class);
         Route::get('quantities/{quantity}', [QuantityController::class, 'show']);
         Route::patch('quantities/{quantity}', [QuantityController::class, 'update']);
         Route::delete('quantities/{quantity}', [QuantityController::class, 'destroy']);
-        Route::post('quantities/{quantity}/quote', [QuantityController::class, 'toQuote']);
+        Route::post('quantities/{quantity}/quote', [QuantityController::class, 'toQuote'])->middleware(ReplaySafe::class);
         Route::get('quantities/{quantity}/pdf', [QuantityController::class, 'pdf']);
         Route::get('projects/{project}/sheets', [SheetController::class, 'index']);
-        Route::post('projects/{project}/sheets', [SheetController::class, 'store']);
+        Route::post('projects/{project}/sheets', [SheetController::class, 'store'])->middleware(ReplaySafe::class);
         Route::get('sheets/{sheet}', [SheetController::class, 'show']);
         Route::patch('sheets/{sheet}', [SheetController::class, 'update']);
         Route::delete('sheets/{sheet}', [SheetController::class, 'destroy']);
