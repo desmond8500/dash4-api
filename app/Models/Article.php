@@ -28,10 +28,13 @@ class Article extends Model
 {
     use HasAttachments, HasFactory, LogsActivity, SoftDeletes;
 
+    /** Coefficient d'un nouvel article (prix de vente = coût × coefficient), décidé le 27/12/2026. */
+    public const DEFAULT_COEFFICIENT = 1.2;
+
     protected $attributes = [
         'category' => 'other',
         'unit_cost' => 0,
-        'coefficient' => 1,
+        'coefficient' => self::DEFAULT_COEFFICIENT,
         'quantity' => 0,
         'used_quantity' => 0,
         'image_padding' => 0,

@@ -318,3 +318,10 @@ it("sert l'image d'un article pour la retoucher, et répond 404 sans image", fun
     Sanctum::actingAs(userWithRole('technician'));
     $this->get("/api/v1/articles/{$article->id}/image")->assertOk();
 });
+
+it('donne 1,2 comme coefficient à un nouvel article sans coefficient', function () {
+    Sanctum::actingAs(userWithRole('accountant'));
+    $article = $this->postJson('/api/v1/articles', ['designation' => 'Détecteur de mouvement', 'unit_cost' => 10000])->assertCreated()->json('data');
+    expect($article['coefficient'])->toEqual(1.2)->and($article['unit_price'])->toEqual(12000)
+        ->and(\App\Models\Article::DEFAULT_COEFFICIENT)->toBe(1.2);
+});
