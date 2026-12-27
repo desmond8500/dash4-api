@@ -418,6 +418,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('articles/{article}/image', [ArticleController::class, 'destroyImage']);
         Route::put('articles/{article}/dependencies', [ArticleController::class, 'dependencies']);
         Route::post('articles/{article}/movements', [StockMovementController::class, 'store']);
+        // Fournisseurs d'un article (offres : référence, prix, délai) ; le principal donne son prix au coût
+        Route::get('articles/{article}/providers', [\App\Http\Controllers\Api\V1\ArticleProviderController::class, 'index']);
+        Route::post('articles/{article}/providers', [\App\Http\Controllers\Api\V1\ArticleProviderController::class, 'store']);
+        Route::patch('article-providers/{offer}', [\App\Http\Controllers\Api\V1\ArticleProviderController::class, 'update']);
+        Route::delete('article-providers/{offer}', [\App\Http\Controllers\Api\V1\ArticleProviderController::class, 'destroy']);
+        Route::post('article-providers/{offer}/preferred', [\App\Http\Controllers\Api\V1\ArticleProviderController::class, 'preferred']);
+        Route::get('providers/{provider}/articles', [\App\Http\Controllers\Api\V1\ArticleProviderController::class, 'forProvider']);
         Route::get('stock-movements', [StockMovementController::class, 'index']);
         Route::apiResource('purchases', PurchaseController::class);
         Route::post('purchases/{purchase}/lines', [PurchaseController::class, 'addLine']);

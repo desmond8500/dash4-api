@@ -22,6 +22,12 @@ class Provider extends Model
         return $this->hasMany(Article::class);
     }
 
+    /** Articles qu'il vend (offres), principal ou non. */
+    public function offers(): HasMany
+    {
+        return $this->hasMany(ArticleProvider::class);
+    }
+
     public function purchases(): HasMany
     {
         return $this->hasMany(Purchase::class);

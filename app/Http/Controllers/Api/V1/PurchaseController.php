@@ -13,6 +13,7 @@ use App\Models\PurchaseLine;
 use App\Models\PurchasePayment;
 use App\Models\PurchaseReception;
 use App\Support\DocumentMailer;
+use App\Support\ArticleOffers;
 use App\Support\DocumentNumber;
 use App\Support\QuotePdf;
 use App\Support\Settings;
@@ -96,7 +97,7 @@ class PurchaseController extends Controller
                     ->map(fn (Article $a) => ['article_id' => $a->id, 'quantity' => max(1, ceil($a->min_quantity * 2 - $a->quantity))])->all()];
             }
             foreach (array_values($lines) as $position => $line) {
-                $purchase->lines()->create([...$this->fromArticle($line, $request), 'position' => $position]);
+                $purchase->lines()->create([...$this->fromArticle($line, $request, $purchase->provider_id), 'position' => $position]);
             }
             $purchase->recalculate();
 
@@ -136,7 +137,7 @@ class PurchaseController extends Controller
         $this->ensureEditable($purchase);
         $data = $request->validate($this->lineRules('', true), [], $this->attributes());
         $this->ensureCanSetCosts($request, [$data]);
-        $purchase->lines()->create([...$this->fromArticle($data, $request), 'position' => (int) $purchase->lines()->max('position') + 1]);
+        $purchase->lines()->create([...$this->fromArticle($data, $request, $purchase->provider_id), 'position' => (int) $purchase->lines()->max('position') + 1]);
         $purchase->recalculate();
 
         return $this->full($purchase);
@@ -278,7 +279,7 @@ class PurchaseController extends Controller
 
     /**
      * POST /api/v1/purchases/{id}/receive — `lines` : [{id, quantity}] (absent : tout le reste),
-     * `received_at`, `note`, `update_costs` (oui par défaut : le coût des articles prend le prix d'achat),
+     * `received_at`, `note`, `update_costs` (oui par défaut : le prix payé devient celui de l'offre du fournisseur, et le coût des articles dont il est le principal),
      * `client_uuid` (mobile) : une réception déjà enregistrée n'est pas refaite.
      */
     public function receive(Request $request, Purchase $purchase): PurchaseResource
@@ -324,9 +325,8 @@ class PurchaseController extends Controller
                         'reason' => "Achat {$purchase->number}", 'source' => $purchase, 'unit_cost' => $line->unit_cost,
                         'project_id' => $purchase->project_id, 'moved_at' => $at,
                     ]);
-                    if ($updateCosts && $line->unit_cost > 0) {
-                        $article->forceFill(['unit_cost' => $line->unit_cost])->save();
-                    }
+                    // Dernier prix payé à ce fournisseur ; le coût de l'article ne suit que son fournisseur principal
+                    ArticleOffers::recordPurchase($article, (int) $purchase->provider_id, (float) $line->unit_cost, $at, $updateCosts);
                 }
             }
 
@@ -466,19 +466,23 @@ class PurchaseController extends Controller
         return $document;
     }
 
-    /** Ligne choisie dans le stock : désignation, référence, unité et coût de l'article, sauf ce qui est envoyé. */
-    private function fromArticle(array $line, Request $request): array
+    /**
+     * Ligne choisie dans le stock : désignation, unité, puis référence et prix chez le fournisseur de l'achat
+     * (son offre, sinon la référence et le coût de l'article), sauf ce qui est envoyé.
+     */
+    private function fromArticle(array $line, Request $request, ?int $providerId): array
     {
         if (empty($line['article_id'])) {
             return $line;
         }
         $article = Article::findOrFail($line['article_id']);
+        $offer = ArticleOffers::forPurchase($article, $providerId);
 
         return [
             'designation' => $article->designation,
-            'reference' => $article->reference,
+            'reference' => $offer['reference'],
             'unit' => $article->unit,
-            ...($request->user()->can('costs.view') ? ['unit_cost' => $article->unit_cost] : []),
+            ...($request->user()->can('costs.view') ? ['unit_cost' => $offer['unit_cost']] : []),
             ...$line,
         ];
     }

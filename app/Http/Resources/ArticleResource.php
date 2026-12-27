@@ -26,6 +26,8 @@ class ArticleResource extends JsonResource
             'brand' => $this->whenLoaded('brand', fn () => $this->brand ? ['id' => $this->brand->id, 'name' => $this->brand->name] : null),
             'provider_id' => $this->provider_id,
             'provider' => $this->whenLoaded('provider', fn () => $this->provider ? ['id' => $this->provider->id, 'name' => $this->provider->name] : null),
+            // Fournisseurs (offres) : nombre, pour le compteur de l'onglet de la fiche
+            'providers_count' => $this->whenLoaded('offers', fn () => $this->offers->count()),
             'quantity' => $this->quantity,
             // Stock d'occasion (déposé d'un chantier, retourné…), à part du neuf : ni seuil ni achat
             'used_quantity' => $this->used_quantity,

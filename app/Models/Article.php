@@ -69,6 +69,12 @@ class Article extends Model
         return $this->belongsTo(Provider::class)->withTrashed();
     }
 
+    /** Offres des fournisseurs (le principal est `provider_id`). */
+    public function offers(): HasMany
+    {
+        return $this->hasMany(ArticleProvider::class);
+    }
+
     public function storageLocation(): BelongsTo
     {
         return $this->belongsTo(StorageLocation::class)->withTrashed();

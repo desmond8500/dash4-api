@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Support\StorageLocationTree;
 use App\Http\Resources\ArticleResource;
 use App\Models\Article;
+use App\Support\ArticleOffers;
 use App\Support\ImportCost;
 use App\Support\Stock;
 use App\Support\SyncQuery;
@@ -110,6 +111,7 @@ class ArticleController extends Controller
             $article = new Article(array_diff_key($data, ['initial_quantity' => true]));
             $article->created_by = $request->user()->id;
             $article->save();
+            ArticleOffers::syncFromArticle($article);
             if (! empty($data['initial_quantity'])) {
                 Stock::move($article, (float) $data['initial_quantity'], StockMovementType::Inventory, $request->user(), [
                     'reason' => 'Stock de départ', 'unit_cost' => $article->unit_cost,
@@ -127,7 +129,24 @@ class ArticleController extends Controller
         $this->authorize('update', $article);
         $data = array_diff_key($this->validated($request, $article), ['client_uuid' => true, 'initial_quantity' => true]);
         $this->ensureCanEditCosts($request, $data);
-        $article->update($data);
+        DB::transaction(function () use ($article, $data) {
+            $costSent = array_intersect(array_keys($data), ['unit_cost', 'foreign_price', 'foreign_currency']) !== [];
+            $article->fill($data);
+            $providerChanged = $article->isDirty('provider_id');
+            $article->save();
+            // Nouveau fournisseur principal sans coût envoyé : l'article prend le prix de son offre, s'il en a une
+            $offer = $providerChanged && ! $costSent && $article->provider_id
+                ? $article->offers()->where('provider_id', $article->provider_id)->first()
+                : null;
+            if ($offer && $offer->unit_cost !== null && $offer->unit_cost > 0) {
+                ArticleOffers::applyToArticle($offer);
+                if (! $offer->is_active) {
+                    $offer->forceFill(['is_active' => true])->save();
+                }
+            } elseif ($costSent || $providerChanged) {
+                ArticleOffers::syncFromArticle($article->refresh());
+            }
+        });
 
         return $this->full($article);
     }
@@ -152,6 +171,14 @@ class ArticleController extends Controller
             ]);
             $copy->created_by = $request->user()->id;
             $copy->save();
+            // Mêmes fournisseurs (offres) que l'original
+            foreach ($article->offers as $offer) {
+                $copy->offers()->create($offer->only([
+                    'provider_id', 'provider_reference', 'unit_cost', 'foreign_price', 'foreign_currency', 'price_updated_at',
+                    'last_purchase_cost', 'last_purchased_at', 'lead_time_days', 'min_order_quantity', 'url', 'notes', 'is_active',
+                ]));
+            }
+            ArticleOffers::syncFromArticle($copy);
 
             return $copy;
         });
@@ -290,6 +317,7 @@ class ArticleController extends Controller
     {
         return new ArticleResource($article->refresh()->load([
             'brand:id,name', 'provider:id,name', 'storageLocation:id,name,code', 'dependencies',
+            'offers' => fn ($q) => $q->select(['id', 'article_id', 'is_active']),
             'movements' => fn ($q) => $q->limit(50)->with(['source', 'project:id,name', 'creator:id,firstname,lastname']),
         ]));
     }
