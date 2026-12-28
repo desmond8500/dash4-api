@@ -74,8 +74,9 @@ final class QuotePdf
     }
 
     /**
-     * Données de la proposition technique (pdf.partials.proposal_body) : le devis, ses sections imprimées
-     * réduites aux centrales et organes, les photos des articles et les options d'affichage.
+     * Données de la proposition technique (pdf.partials.proposal_body) : le devis, **toutes** ses sections imprimées
+     * (une section sans équipement garde son titre et son texte, avec une mention), leurs équipements (centrales,
+     * organes, lignes « Autre »), les photos des articles et les options d'affichage.
      *
      * @return array{quote: Quote, sections: \Illuminate\Support\Collection, photos: array<int, string>, options: array}
      */
@@ -89,7 +90,6 @@ final class QuotePdf
 
         $sections = $quote->sections
             ->each(fn ($s) => $s->setRelation('lines', self::proposalLines($s->lines)))
-            ->filter(fn ($s) => $s->proposal || $s->lines->isNotEmpty())
             ->values();
 
         // Photos des articles intégrées au PDF : 3 Mo chacune et 60 au plus
@@ -111,15 +111,16 @@ final class QuotePdf
     }
 
     /**
-     * Lignes reprises dans la proposition technique (règle de Dash3 : priorité < 5) : centrales et organes,
-     * triés par catégorie en gardant l'ordre du devis dans chaque catégorie.
+     * Lignes reprises dans la proposition technique : centrales, organes et lignes « Autre » (non classées, souvent
+     * des équipements saisis à la main), triées par catégorie en gardant l'ordre du devis dans chaque catégorie.
+     * Câbles, accessoires et main-d'œuvre n'y sont pas (règle de Dash3).
      *
      * @param  \Illuminate\Support\Collection<int, \App\Models\QuoteLine>  $lines
      * @return \Illuminate\Support\Collection<int, \App\Models\QuoteLine>
      */
     public static function proposalLines($lines)
     {
-        $order = [QuoteLineCategory::Central->value => 0, QuoteLineCategory::Device->value => 1];
+        $order = [QuoteLineCategory::Central->value => 0, QuoteLineCategory::Device->value => 1, QuoteLineCategory::Other->value => 2];
 
         return $lines->values()
             ->filter(fn ($l) => isset($order[$l->category->value]))

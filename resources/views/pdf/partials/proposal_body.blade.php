@@ -45,6 +45,9 @@
         @if ($section->proposal)<div class="tech-section-text md">@markdown($section->proposal)</div>@endif
     </div>
 
+    @if ($options['show_lines'] && $section->lines->isEmpty())
+        <div class="muted" style="font-size:10px">Pas d'équipement principal dans cette section (câbles, accessoires ou main-d'œuvre : voir le devis).</div>
+    @endif
     @if ($options['show_lines'] && $section->lines->isNotEmpty())
         <table class="tech">
             <thead><tr>
