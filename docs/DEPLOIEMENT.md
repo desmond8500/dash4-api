@@ -218,3 +218,11 @@ et la fait tourner pendant une coupure d'internet (niveau 1 : consultation seule
 - Pour lire les informations bancaires chiffrées, le poste doit connaître la même `APP_KEY` que le serveur principal
   (à saisir dans les réglages de Dash4 Desktop ; elle y est stockée chiffrée).
 - Rien à configurer sur alwaysdata : ne jamais mettre `DASH4_READ_ONLY` sur le serveur principal.
+
+## DashCAD (éditeur de plans)
+
+`public/dashcad/` contient DashCAD et son pont Dash4, copiés depuis `dash4-shared` (`npm run dashcad:copy -- ../dash4-api/public/dashcad`).
+Ils sont servis tels quels par Apache, avec les en-têtes de `public/dashcad/.htaccess` : DashCAD a besoin de scripts dans la
+page, et seul le site web (`https://dash4.yonkou.info`) peut l'afficher dans une iframe (`frame-ancestors`). Une autre adresse
+du site web (essai, nouveau domaine) : l'ajouter à `frame-ancestors`. Vérifier après déploiement :
+`curl -sI https://api.dash4.yonkou.info/dashcad/index.html | grep -i content-security` (mod_headers actif).

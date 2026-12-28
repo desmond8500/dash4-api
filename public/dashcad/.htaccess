@@ -1,0 +1,11 @@
+# DashCAD (éditeur de plans) affiché dans une iframe de dash4-web. Fichiers copiés depuis dash4-shared
+# (npm run dashcad:copy -- ../dash4-api/public/dashcad) : ne pas les modifier ici.
+# DashCAD a besoin de scripts dans la page et de workers en blob: ; seule la page Dash4 peut l'afficher.
+DirectoryIndex index.html
+<IfModule mod_headers.c>
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://dash4.yonkou.info http://localhost:5173 http://localhost:4173"
+    Header always unset X-Frame-Options
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "no-referrer"
+    Header set Cache-Control "no-cache"
+</IfModule>

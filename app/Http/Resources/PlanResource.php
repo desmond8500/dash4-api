@@ -27,7 +27,9 @@ class PlanResource extends JsonResource
             'building_id' => $this->building_id,
             'level_id' => $this->level_id,
             'name' => $this->name,
+            // image, pdf (anciens plans, en lecture seule) ou cad (DashCAD : projet à ouvrir par `plans/{id}/cad`)
             'kind' => $this->kind,
+            'revision' => (int) $this->revision,
             'mime' => $this->mime,
             'size' => $this->size,
             'position' => $this->position,

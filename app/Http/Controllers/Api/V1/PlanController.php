@@ -10,7 +10,9 @@ use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -22,6 +24,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PlanController extends Controller
 {
     /** Repères avec ce qu'il faut pour l'icône et le calque. */
+    /** Taille maximale d'un projet DashCAD (texte JSON, fond de plan compris) : 40 Mo. */
+    private const CAD_MAX = 41943040;
+
     public const MARKERS = ['markers.equipment:id,installed_system_id,article_id', 'markers.equipment.article:id,plan_icon_id'];
 
     /**
@@ -122,7 +127,7 @@ class PlanController extends Controller
     {
         $this->authorize('view', $plan);
         abort_unless(Storage::disk(Plan::DISK)->exists($plan->path), 404, 'Fichier introuvable.');
-        $ext = $plan->kind === 'pdf' ? 'pdf' : pathinfo($plan->path, PATHINFO_EXTENSION);
+        $ext = match ($plan->kind) { 'pdf' => 'pdf', Plan::KIND_CAD => 'dashcad', default => pathinfo($plan->path, PATHINFO_EXTENSION) };
 
         return Storage::disk(Plan::DISK)->response($plan->path, "{$plan->name}.{$ext}", ['Content-Type' => $plan->mime, 'Cache-Control' => 'private, max-age=3600']);
     }
@@ -131,6 +136,7 @@ class PlanController extends Controller
     public function storeMarker(Request $request, Plan $plan): JsonResponse
     {
         $this->authorize('update', $plan);
+        $this->ensureLegacy($plan);
         $data = $this->markerData($request, $plan, true);
         if (! empty($data['client_uuid']) && PlanMarker::query()->where('client_uuid', $data['client_uuid'])->exists()) {
             return (new PlanResource($plan->load(self::MARKERS)))->response();
@@ -144,6 +150,7 @@ class PlanController extends Controller
     {
         $plan = $marker->plan;
         $this->authorize('update', $plan);
+        $this->ensureLegacy($plan);
         $data = array_diff_key($this->markerData($request, $plan, false), ['client_uuid' => true]);
         if (isset($data['rotation'])) {
             $data['rotation'] = (($data['rotation'] % 360) + 360) % 360;
@@ -157,6 +164,7 @@ class PlanController extends Controller
     {
         $plan = $marker->plan;
         $this->authorize('update', $plan);
+        $this->ensureLegacy($plan);
         $marker->delete();
 
         return new PlanResource($plan->refresh()->load(self::MARKERS));
@@ -175,18 +183,8 @@ class PlanController extends Controller
             'width' => ['sometimes', 'integer', 'min:1', 'max:20000'],
             'height' => ['sometimes', 'integer', 'min:1', 'max:20000'],
         ], ['file.max' => "L'aperçu ne doit pas dépasser 15 Mo."], ['file' => 'aperçu']);
-        $page = (string) ($data['page'] ?? 1);
-        $renders = $plan->renders ?? [];
-        $old = $renders[$page]['path'] ?? null;
         $path = $request->file('file')->store("plans/{$plan->project_id}/renders", Plan::DISK);
-        $renders[$page] = ['path' => $path, 'width' => $data['width'] ?? null, 'height' => $data['height'] ?? null, 'updated_at' => now()->toIso8601String()];
-        $plan->forceFill(['renders' => $renders])->saveQuietly();
-        // Aperçu préparé pour les PDF (DOE, plan) dès son envoi
-        \App\Support\PdfImage::warm(Plan::DISK, $path, 'image/png', \App\Support\PdfImage::PLAN_SIDE, true);
-        if ($old && $old !== $path) {
-            Storage::disk(Plan::DISK)->delete($old);
-            \App\Support\PdfImage::forget(Plan::DISK, $old);
-        }
+        $this->keepRender($plan, (int) ($data['page'] ?? 1), $path, $data['width'] ?? null, $data['height'] ?? null);
 
         return new PlanResource($plan->load(self::MARKERS));
     }
@@ -207,6 +205,190 @@ class PlanController extends Controller
         $name = \App\Support\PdfName::plan($plan->loadMissing('project'));
 
         return $request->boolean('inline') ? $pdf->stream($name) : $pdf->download($name);
+    }
+
+    /** Aperçu enregistré pour une page (DOE, PDF du plan) ; l'ancien fichier est supprimé. */
+    private function keepRender(Plan $plan, int $page, string $path, ?int $width, ?int $height): void
+    {
+        $renders = $plan->renders ?? [];
+        $old = $renders[(string) $page]['path'] ?? null;
+        $renders[(string) $page] = ['path' => $path, 'width' => $width, 'height' => $height, 'updated_at' => now()->toIso8601String()];
+        $plan->forceFill(['renders' => $renders])->saveQuietly();
+        // Aperçu préparé pour les PDF (DOE, plan) dès son envoi
+        \App\Support\PdfImage::warm(Plan::DISK, $path, 'image/png', \App\Support\PdfImage::PLAN_SIDE, true);
+        if ($old && $old !== $path) {
+            Storage::disk(Plan::DISK)->delete($old);
+            \App\Support\PdfImage::forget(Plan::DISK, $old);
+        }
+    }
+
+    // --- Plans DashCAD ------------------------------------------------------------------------------
+
+    /** Les repères d'un plan DashCAD viennent de DashCAD : pas de modification à la main. */
+    private function ensureLegacy(Plan $plan): void
+    {
+        abort_if($plan->kind === Plan::KIND_CAD, 422, "Les repères d'un plan DashCAD se posent dans DashCAD.");
+    }
+
+    /**
+     * POST /api/v1/projects/{id}/plans/cad — nouveau plan DashCAD : `name`, `building_id`, `level_id`, `doc` (projet
+     * DashCAD en texte JSON, vide par défaut), `client_uuid`.
+     */
+    public function storeCad(Request $request, Project $project): JsonResponse
+    {
+        abort_unless($request->user()->can('sites.create'), 403, "Vous n'avez pas le droit de faire cette action.");
+        $this->authorize('manageSite', $project);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'doc' => ['sometimes', 'nullable', 'string', 'max:'.self::CAD_MAX],
+            'client_uuid' => ['sometimes', 'nullable', 'uuid'],
+            ...$this->placeRules($project),
+        ], [], ['name' => 'nom', 'doc' => 'plan']);
+        if (! empty($data['client_uuid']) && ($known = $project->plans()->where('client_uuid', $data['client_uuid'])->first())) {
+            return (new PlanResource($known->load(self::MARKERS)))->response();
+        }
+        $doc = $data['doc'] ?? null;
+        if ($doc !== null) {
+            $this->ensureCadDoc($doc);
+        }
+
+        $plan = $project->plans()->make([
+            'name' => $data['name'],
+            'building_id' => $data['building_id'] ?? null,
+            'level_id' => $data['level_id'] ?? null,
+            'position' => $project->plans()->max('position') + 1,
+        ]);
+        $plan->client_uuid = $data['client_uuid'] ?? null;
+        $plan->kind = Plan::KIND_CAD;
+        $plan->mime = Plan::CAD_MIME;
+        $plan->created_by = $request->user()->id;
+        $this->writeCad($plan, $doc ?? Plan::emptyCad());
+        $plan->revision = 1;
+        $plan->save();
+
+        return (new PlanResource($plan->load(self::MARKERS)))->response()->setStatusCode(201);
+    }
+
+    /** GET /api/v1/plans/{id}/cad — le projet DashCAD (texte JSON) et sa révision. */
+    public function cad(Plan $plan): JsonResponse
+    {
+        $this->authorize('view', $plan);
+        abort_unless($plan->kind === Plan::KIND_CAD, 422, "Ce plan n'est pas un plan DashCAD.");
+        $disk = Storage::disk(Plan::DISK);
+        $doc = $plan->path && $disk->exists($plan->path) ? $disk->get($plan->path) : Plan::emptyCad();
+
+        return response()->json(['data' => ['id' => $plan->id, 'name' => $plan->name, 'revision' => (int) $plan->revision, 'doc' => $doc]]);
+    }
+
+    /**
+     * PUT /api/v1/plans/{id}/cad — enregistre le projet DashCAD : `doc`, `base_revision` (révision ouverte),
+     * `name`, `render` (aperçu en data URL JPEG ou PNG, pour le DOE), `render_width`, `render_height`,
+     * `markers` (symboles liés à un équipement : `equipment_id`, `label`, `x`, `y` de 0 à 1) et `on_conflict` :
+     *  - `fail` (défaut) : plan modifié ailleurs depuis l'ouverture → 409 avec la révision actuelle ;
+     *  - `copy` : l'enregistrement devient un nouveau plan « … (copie du …) », rien n'est perdu (mobile hors ligne) ;
+     *  - `overwrite` : remplace la version du serveur.
+     */
+    public function saveCad(Request $request, Plan $plan): JsonResponse
+    {
+        $this->authorize('update', $plan);
+        abort_unless($plan->kind === Plan::KIND_CAD, 422, "Ce plan n'est pas un plan DashCAD.");
+        $data = $request->validate([
+            'doc' => ['required', 'string', 'max:'.self::CAD_MAX],
+            'base_revision' => ['required', 'integer', 'min:0'],
+            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'render' => ['sometimes', 'nullable', 'string', 'max:'.(20 * 1024 * 1024), 'regex:/^data:image\/(png|jpeg);base64,/'],
+            'render_width' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:20000'],
+            'render_height' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:20000'],
+            'markers' => ['sometimes', 'array', 'max:2000'],
+            'markers.*.equipment_id' => ['required', 'integer'],
+            'markers.*.label' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'markers.*.x' => ['required', 'numeric', 'between:0,1'],
+            'markers.*.y' => ['required', 'numeric', 'between:0,1'],
+            'on_conflict' => ['sometimes', Rule::in(['fail', 'copy', 'overwrite'])],
+        ], ['render.regex' => "L'aperçu doit être une image JPEG ou PNG."], ['doc' => 'plan', 'render' => 'aperçu']);
+        $this->ensureCadDoc($data['doc']);
+
+        $conflict = (int) $data['base_revision'] !== (int) $plan->revision;
+        $mode = $data['on_conflict'] ?? 'fail';
+        if ($conflict && $mode === 'fail') {
+            return response()->json([
+                'message' => 'Ce plan a été modifié ailleurs depuis son ouverture.',
+                'revision' => (int) $plan->revision,
+                'updated_at' => $plan->updated_at?->toIso8601String(),
+            ], 409);
+        }
+
+        $target = $plan;
+        if ($conflict && $mode === 'copy') {
+            $target = $plan->project->plans()->make([
+                'name' => mb_substr(($data['name'] ?? $plan->name).' (copie du '.now()->format('d/m/Y H:i').')', 0, 255),
+                'building_id' => $plan->building_id,
+                'level_id' => $plan->level_id,
+                'position' => $plan->project->plans()->max('position') + 1,
+            ]);
+            $target->kind = Plan::KIND_CAD;
+            $target->mime = Plan::CAD_MIME;
+            $target->created_by = $request->user()->id;
+            $target->revision = 0;
+        } elseif (! empty($data['name'])) {
+            $target->name = $data['name'];
+        }
+
+        DB::transaction(function () use ($target, $data) {
+            $this->writeCad($target, $data['doc']);
+            $target->revision = (int) $target->revision + 1;
+            $target->save();
+            $this->syncCadMarkers($target, $data['markers'] ?? []);
+        });
+        if (! empty($data['render'])) {
+            [$meta, $raw] = explode(',', $data['render'], 2);
+            $bytes = base64_decode($raw, true);
+            abort_if($bytes === false || $bytes === '', 422, "L'aperçu est illisible.");
+            $ext = str_contains($meta, 'png') ? 'png' : 'jpg';
+            $path = "plans/{$target->project_id}/renders/".Str::random(40).".{$ext}";
+            Storage::disk(Plan::DISK)->put($path, $bytes);
+            $this->keepRender($target, 1, $path, $data['render_width'] ?? null, $data['render_height'] ?? null);
+        }
+
+        return (new PlanResource($target->refresh()->load(self::MARKERS)))->additional(['meta' => [
+            'conflict' => $conflict,
+            'copied' => $target->id !== $plan->id,
+        ]])->response();
+    }
+
+    /** Projet DashCAD lisible : objet JSON avec une liste `data`. */
+    private function ensureCadDoc(string $doc): void
+    {
+        $decoded = json_decode($doc, true);
+        abort_unless(is_array($decoded) && isset($decoded['data']) && is_array($decoded['data']), 422, "Le plan DashCAD est illisible.");
+    }
+
+    private function writeCad(Plan $plan, string $doc): void
+    {
+        $path = $plan->path ?: "plans/{$plan->project_id}/".Str::random(40).'.dashcad';
+        Storage::disk(Plan::DISK)->put($path, $doc);
+        $plan->path = $path;
+        $plan->size = strlen($doc);
+    }
+
+    /** Repères du plan = symboles DashCAD liés à un équipement du chantier (les autres sont ignorés). */
+    private function syncCadMarkers(Plan $plan, array $markers): void
+    {
+        $systemIds = $plan->project->installedSystems()->pluck('id');
+        $allowed = \App\Models\Equipment::query()->whereIn('installed_system_id', $systemIds)->pluck('id')->flip();
+        $keep = [];
+        foreach ($markers as $m) {
+            $id = (int) $m['equipment_id'];
+            if (! $allowed->has($id) || isset($keep[$id])) {
+                continue;
+            }
+            $keep[$id] = true;
+            $plan->markers()->updateOrCreate(['equipment_id' => $id, 'page' => 1], [
+                'x' => (float) $m['x'], 'y' => (float) $m['y'], 'label' => $m['label'] ?? null, 'show_label' => true,
+            ]);
+        }
+        $plan->markers()->when($keep !== [], fn ($q) => $q->whereNotIn('equipment_id', array_keys($keep)))->delete();
+        $plan->markers()->whereNull('equipment_id')->delete();
     }
 
     private function placeRules(Project $project): array

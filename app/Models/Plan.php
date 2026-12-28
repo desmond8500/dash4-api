@@ -17,11 +17,22 @@ class Plan extends Model
 
     public const DISK = 'local';
 
+    /** Plan dessiné dans DashCAD (fichier .dashcad, JSON) ; les autres sont des PDF ou des images (anciens plans). */
+    public const KIND_CAD = 'cad';
+
+    public const CAD_MIME = 'application/vnd.dashcad+json';
+
+    /** Projet DashCAD vide (format 2), comme un nouveau plan dans DashCAD. */
+    public static function emptyCad(): string
+    {
+        return json_encode(['version' => 2, 'data' => [], 'unitName' => 'm', 'activeLayer' => -1, 'fieldsVisible' => true, 'sheet' => null, 'book' => ['pages' => [], 'logo' => ''], 'planGuard' => false]);
+    }
+
     protected $touches = ['project'];
 
     protected function casts(): array
     {
-        return ['settings' => 'array', 'renders' => 'array'];
+        return ['settings' => 'array', 'renders' => 'array', 'revision' => 'integer'];
     }
 
     /** Réglages : calques masqués (identifiants de systèmes, `none` = sans système), légende affichée. */

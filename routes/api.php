@@ -238,6 +238,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('plans', [PlanController::class, 'all']);
         Route::get('projects/{project}/plans', [PlanController::class, 'index']);
         Route::post('projects/{project}/plans', [PlanController::class, 'store'])->middleware(ReplaySafe::class);
+        // Plans DashCAD : création, lecture et enregistrement du projet (révision contre les écrasements)
+        Route::post('projects/{project}/plans/cad', [PlanController::class, 'storeCad'])->middleware(ReplaySafe::class);
+        Route::get('plans/{plan}/cad', [PlanController::class, 'cad']);
+        Route::put('plans/{plan}/cad', [PlanController::class, 'saveCad'])->middleware(ReplaySafe::class);
         Route::patch('plans/{plan}', [PlanController::class, 'update']);
         Route::delete('plans/{plan}', [PlanController::class, 'destroy']);
         Route::get('plans/{plan}/file', [PlanController::class, 'file']);
