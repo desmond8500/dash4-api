@@ -17,7 +17,8 @@ use App\Models\Sheet;
 
 /**
  * Noms des fichiers PDF : « Date - Type de document - Nom du projet.pdf », sans les morceaux vides.
- * Devis, propositions techniques, factures et rapports y ajoutent leur description (titre du document) :
+ * Factures : « Date - Facture Référence - Projet.pdf », sans description.
+ * Devis, propositions techniques et rapports y ajoutent leur description (titre du document) :
  * « Date - Type - Projet - Description.pdf ».
  * - Date AAAA-MM-JJ du document (émission, livraison, rapport…), sinon du jour : les fichiers se classent dans l'ordre.
  * - Type : Devis, Facture, Rapport de maintenance, PV de réception… avec ses précisions (« Devis sans total »).
@@ -50,12 +51,13 @@ final class PdfName
             [$quote->project?->name, $quote->clientDisplayName()], $extension, $quote->title);
     }
 
+    /** « Date - Facture FAC-2026-0001 - Projet » ; un brouillon n'a pas encore de référence. */
     public static function invoice(Invoice $invoice, ?string $suffix = null): string
     {
-        $type = self::type($invoice->number ? 'Facture' : 'Facture brouillon', $suffix);
+        $type = self::type($invoice->number ? "Facture {$invoice->number}" : 'Facture brouillon', $suffix);
 
         return self::named($invoice->issued_at, $type,
-            [$invoice->project?->name, $invoice->quote?->project?->name, $invoice->client?->name], description: $invoice->title);
+            [$invoice->project?->name, $invoice->quote?->project?->name, $invoice->client?->name]);
     }
 
     public static function creditNote(CreditNote $note): string

@@ -138,7 +138,7 @@ it('nomme le PDF du rapport « Date - Type de rapport - Nom du projet - Descript
         ->and(\App\Support\PdfName::project($project, 'DOE', new DateTimeImmutable('2026-12-09')))->toBe('2026-12-09 - DOE - Hôtel Teranga.pdf');
 });
 
-it('nomme devis, propositions et factures « Date - Type - Projet - Description »', function () {
+it('nomme devis et propositions « Date - Type - Projet - Description », factures « Date - Facture Référence - Projet »', function () {
     $client = \App\Models\Client::factory()->create(['name' => 'SARL Diop']);
     $project = \App\Models\Project::factory()->create(['name' => 'Hôtel Teranga']);
     $quote = \App\Models\Quote::factory()->create(['title' => 'Vidéosurveillance', 'issued_at' => '2026-12-01', 'project_id' => $project->id]);
@@ -152,6 +152,7 @@ it('nomme devis, propositions et factures « Date - Type - Projet - Description 
         // Sans projet, le client en tient lieu ; une description qui répète le projet est omise
         ->and(\App\Support\PdfName::quote($alone->fresh()))->toBe('2026-12-02 - Devis - SARL Diop - Alarme.pdf')
         ->and(\App\Support\PdfName::quote($same))->toBe('2026-12-03 - Devis - Hôtel Teranga.pdf')
-        ->and(\App\Support\PdfName::invoice($invoice->fresh()))->toBe('2026-12-04 - Facture - Hôtel Teranga - Acompte 50 %.pdf')
-        ->and(\App\Support\PdfName::invoice($invoice->fresh()->fill(['title' => 'Facture'])))->toBe('2026-12-04 - Facture - Hôtel Teranga.pdf');
+        ->and(\App\Support\PdfName::invoice($invoice->fresh()))->toBe('2026-12-04 - Facture FAC-1 - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::invoice($invoice->fresh(), 'sans total'))->toBe('2026-12-04 - Facture FAC-1 sans total - Hôtel Teranga.pdf')
+        ->and(\App\Support\PdfName::invoice($invoice->fresh()->forceFill(['number' => null])))->toBe('2026-12-04 - Facture brouillon - Hôtel Teranga.pdf');
 });
