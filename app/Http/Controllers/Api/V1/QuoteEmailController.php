@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\QuoteStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\QuoteResource;
-use App\Models\Document;
 use App\Models\Quote;
 use App\Support\DocumentMailer;
 use App\Support\QuoteEditing;
@@ -13,7 +12,6 @@ use App\Support\QuotePdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use App\Support\PdfName;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Envoi d'un devis par e-mail (envoi immédiat : pas de file d'attente permanente sur l'hébergement).
@@ -51,9 +49,6 @@ class QuoteEmailController extends Controller
                 ->map(fn ($address) => ['email' => $address, 'name' => $l->contact->full_name, 'label' => $l->role ?: $l->contact->job_title]));
         $draft['suggestions'] = $linked->concat($draft['suggestions'])->unique('email')->values();
 
-        // Annonce les pièces jointes au choix : le web ne les propose qu'à une API qui sait les joindre
-        $draft['attachments_max_bytes'] = DocumentMailer::MAX_ATTACHMENTS_BYTES;
-
         return response()->json(['data' => $draft]);
     }
 
@@ -70,16 +65,11 @@ class QuoteEmailController extends Controller
         $data = DocumentMailer::validate($request, [
             'attach_proposal' => ['sometimes', 'boolean'],
             'document' => ['sometimes', 'in:quote,proposal'],
-            ...DocumentMailer::attachmentRules(),
         ]);
-        $extra = [
-            ...DocumentMailer::documentFiles($quote, array_map('intval', $data['document_ids'] ?? [])),
-            ...DocumentMailer::uploadedFiles($data['files'] ?? []),
-        ];
 
         if ($proposal) {
-            $files = [['name' => PdfName::quote($quote->loadMissing('client'), 'Proposition technique'), 'data' => QuotePdf::proposal($quote)->output()], ...$extra];
-            $this->deliver($request, $quote, $data, $files, "Proposition technique {$quote->number}");
+            $files = [['name' => PdfName::quote($quote->loadMissing('client'), 'Proposition technique'), 'data' => QuotePdf::proposal($quote)->output()]];
+            DocumentMailer::send($quote, $data, $files, $request->user(), "Proposition technique {$quote->number}");
 
             return new QuoteResource($quote->refresh()->load(QuoteEditing::FULL));
         }
@@ -89,7 +79,7 @@ class QuoteEmailController extends Controller
             $files[] = ['name' => PdfName::quote($quote, 'Proposition technique'), 'data' => QuotePdf::proposal($quote)->output()];
         }
 
-        $this->deliver($request, $quote, $data, [...$files, ...$extra], "Devis {$quote->number}");
+        DocumentMailer::send($quote, $data, $files, $request->user(), "Devis {$quote->number}");
 
         if ($quote->status === QuoteStatus::Draft) {
             $quote->status = QuoteStatus::Sent;
@@ -98,35 +88,6 @@ class QuoteEmailController extends Controller
         $quote->save();
 
         return new QuoteResource($quote->refresh()->load(QuoteEditing::FULL));
-    }
-
-    /**
-     * Envoie l'e-mail. Les fichiers à garder (`keep_files`) sont enregistrés avant l'envoi, et retirés s'il échoue :
-     * une fois l'e-mail parti, plus rien ne peut faire croire à un échec et provoquer un second envoi.
-     */
-    private function deliver(Request $request, Quote $quote, array $data, array $files, string $label): void
-    {
-        DocumentMailer::ensureTotalSize($files);
-        $kept = [];
-        try {
-            foreach ($request->boolean('keep_files') ? ($data['files'] ?? []) : [] as $file) {
-                $document = $quote->documents()->make([
-                    'name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'path' => $file->store("documents/quotes/{$quote->id}", Document::DISK),
-                    'mime_type' => $file->getMimeType(),
-                    'size' => $file->getSize(),
-                ]);
-                $document->created_by = $request->user()->id;
-                $document->save();
-                $kept[] = $document;
-            }
-            DocumentMailer::send($quote, $data, $files, $request->user(), $label);
-        } catch (HttpExceptionInterface $e) {
-            foreach ($kept as $document) {
-                $document->forceDelete();
-            }
-            throw $e;
-        }
     }
 
     /**

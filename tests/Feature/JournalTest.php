@@ -122,6 +122,15 @@ it('envoie le rapport par e-mail avec son PDF et le garde dans l\'historique', f
 
     \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => $m->hasTo('client@exemple.sn') && $m->document instanceof Journal);
 
+    // Document de la fiche et fichier ajouté, gardé dans la fiche
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $file = fn (string $name) => \Illuminate\Http\UploadedFile::fake()->create($name, 10);
+    $json = ['Accept' => 'application/json'];
+    $doc = $this->post("/api/v1/journals/{$journal['id']}/documents", ['file' => $file('annexe.pdf')], $json)->assertCreated()->json('data.id');
+    $this->post("/api/v1/journals/{$journal['id']}/send", ['to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y', 'document_ids' => [$doc], 'files' => [$file('photo.zip')], 'keep_files' => '1'], $json)->assertOk();
+    \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => array_slice(array_column($m->files, 'name'), 1) === ['annexe.pdf', 'photo.zip']);
+    $this->getJson("/api/v1/journals/{$journal['id']}/documents")->assertJsonCount(2, 'data');
+
     // Sans droit sur le journal : refusé
     Sanctum::actingAs(userWithRole('technician'));
     $this->postJson("/api/v1/journals/{$journal['id']}/send", ['to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y'])->assertForbidden();

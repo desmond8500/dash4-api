@@ -28,7 +28,7 @@ final class DocumentMailer
     public const MAX_ATTACHMENTS_BYTES = 18 * 1024 * 1024;
 
     /** Pièces jointes au choix : `document_ids` (documents de la fiche), `files` (fichiers envoyés), `keep_files` (les garder dans la fiche). */
-    public static function attachmentRules(): array
+    private static function attachmentRules(): array
     {
         return [
             'document_ids' => ['sometimes', 'array', 'max:20'],
@@ -45,8 +45,11 @@ final class DocumentMailer
      * @param  list<int>  $ids
      * @return list<array{name: string, data: string, mime: string}>
      */
-    public static function documentFiles(Model $record, array $ids): array
+    private static function documentFiles(Model $record, array $ids): array
     {
+        if ($ids === []) {
+            return [];
+        }
         $documents = $record->documents()->whereKey($ids)->get()->keyBy('id');
         abort_if($documents->count() !== count($ids), 422, "Un document à joindre n'est plus dans cette fiche. Rouvrez la fenêtre d'envoi.");
         self::ensureSize((int) $documents->sum('size'));
@@ -67,7 +70,7 @@ final class DocumentMailer
      * @param  list<UploadedFile>  $uploads
      * @return list<array{name: string, data: string, mime: string}>
      */
-    public static function uploadedFiles(array $uploads): array
+    private static function uploadedFiles(array $uploads): array
     {
         self::ensureSize((int) array_sum(array_map(fn (UploadedFile $f) => $f->getSize(), $uploads)));
 
@@ -76,10 +79,28 @@ final class DocumentMailer
         ], array_values($uploads));
     }
 
-    /** @param  list<array{data: string}>  $files */
-    public static function ensureTotalSize(array $files): void
+    /**
+     * Fichiers ajoutés à l'envoi, gardés dans les documents de la fiche.
+     *
+     * @param  list<UploadedFile>  $uploads
+     * @return list<Document>
+     */
+    private static function keep(Model $record, array $uploads, User $user): array
     {
-        self::ensureSize(array_sum(array_map(fn ($f) => strlen($f['data']), $files)));
+        Attachable::authorizeAdd($user, $record);
+
+        return array_map(function (UploadedFile $file) use ($record, $user) {
+            $document = $record->documents()->make([
+                'name' => mb_substr($file->getClientOriginalName(), 0, 255),
+                'path' => $file->store('documents/'.Attachable::typeOf($record).'/'.$record->getKey(), Document::DISK),
+                'mime_type' => $file->getMimeType(),
+                'size' => $file->getSize(),
+            ]);
+            $document->created_by = $user->id;
+            $document->save();
+
+            return $document;
+        }, array_values($uploads));
     }
 
     private static function ensureSize(int $bytes): void
@@ -104,6 +125,8 @@ final class DocumentMailer
         return [
             'suggestions' => $suggestions,
             'subject' => $subject,
+            // Pièces jointes au choix : le web ne les propose qu'à une API qui sait les joindre
+            'attachments_max_bytes' => self::MAX_ATTACHMENTS_BYTES,
             // Sans signature : la signature choisie à l'envoi (signature_id) est ajoutée sous le message
             'message' => $message,
             'default_signature_id' => EmailSignature::defaultFor($user)?->id,
@@ -128,6 +151,7 @@ final class DocumentMailer
             'subject' => ['required', 'string', 'max:255'],
             'message' => ['required', 'string', 'max:10000'],
             'signature_id' => ['sometimes', 'nullable', 'integer'],
+            ...self::attachmentRules(),
             ...$extra,
         ], ['to.required' => 'Indiquez au moins un destinataire.'], [
             'to' => 'destinataires', 'to.*' => 'destinataire', 'cc' => 'copie', 'cc.*' => 'copie', 'subject' => 'objet', 'message' => 'message',
@@ -135,7 +159,8 @@ final class DocumentMailer
     }
 
     /**
-     * Envoie et garde la trace (relation `emails()` du document).
+     * Envoie et garde la trace (relation `emails()` du document). `$files` : PDF générés ; s'y ajoutent les pièces
+     * jointes au choix de `$data` (`document_ids`, `files`, `keep_files`), 18 Mo au total.
      *
      * @param  list<array{name: string, data: string, mime?: string}>  $files
      */
@@ -156,6 +181,16 @@ final class DocumentMailer
         abort_if(isset($data['signature_id']) && ! $signature, 422, 'Signature introuvable.');
         $body = $data['message'].($signature ? "\n\n-- \n".$signature->render($user) : '');
 
+        $uploads = $data['files'] ?? [];
+        $files = [
+            ...$files,
+            ...self::documentFiles($document, array_map('intval', $data['document_ids'] ?? [])),
+            ...self::uploadedFiles($uploads),
+        ];
+        self::ensureSize(array_sum(array_map(fn ($f) => strlen($f['data']), $files)));
+        // Gardés avant l'envoi, retirés s'il échoue : une fois l'e-mail parti, rien ne doit pousser à le renvoyer
+        $kept = $uploads && ! empty($data['keep_files']) ? self::keep($document, $uploads, $user) : [];
+
         try {
             Mail::to($data['to'])
                 ->cc($data['cc'] ?? [])
@@ -164,6 +199,9 @@ final class DocumentMailer
                     $signature?->imageFile(), $signature?->image_width ?? 160,
                 ));
         } catch (Throwable $e) {
+            foreach ($kept as $file) {
+                $file->forceDelete();
+            }
             Log::warning("Envoi impossible : {$label}", ['error' => $e->getMessage()]);
             abort(502, "L'e-mail n'a pas pu être envoyé. Vérifiez les réglages d'envoi des e-mails du serveur (MAIL_…), puis réessayez.");
         }

@@ -115,6 +115,15 @@ it('passe par une demande de prix : numéro DP, PDF sans prix, prix saisis puis 
     expect($ordered['status']['value'])->toBe('ordered')->and($ordered['price_request_number'])->toBe($request['price_request_number']);
     $this->postJson("/api/v1/purchases/{$purchase['id']}/send", ['document' => 'purchase_order', 'to' => ['ventes@fournisseur.sn'], 'subject' => 'BC', 'message' => 'Bonjour'])
         ->assertOk()->assertJsonCount(2, 'data.emails');
+
+    // Document de la fiche et fichier ajouté, gardé dans la fiche
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $file = fn (string $name) => \Illuminate\Http\UploadedFile::fake()->create($name, 10);
+    $json = ['Accept' => 'application/json'];
+    $doc = $this->post("/api/v1/purchases/{$purchase['id']}/documents", ['file' => $file('annexe.pdf')], $json)->assertCreated()->json('data.id');
+    $this->post("/api/v1/purchases/{$purchase['id']}/send", ['document' => 'purchase_order', 'to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y', 'document_ids' => [$doc], 'files' => [$file('photo.zip')], 'keep_files' => '1'], $json)->assertOk();
+    \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => array_slice(array_column($m->files, 'name'), 1) === ['annexe.pdf', 'photo.zip']);
+    $this->getJson("/api/v1/purchases/{$purchase['id']}/documents")->assertJsonCount(2, 'data');
 });
 
 it('ne réceptionne qu\'une fois une réception envoyée deux fois depuis le mobile', function () {

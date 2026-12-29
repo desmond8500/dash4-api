@@ -282,4 +282,13 @@ it('envoie une facture émise par e-mail avec son PDF et la garde dans l\'histor
         ->assertOk()->assertJsonPath('data.emails.0.attachments', fn ($files) => count($files) === 1 && str_ends_with($files[0], " - Facture {$number} - Hôtel Teranga.pdf"));
 
     Mail::assertSent(QuoteMail::class, fn (QuoteMail $m) => $m->hasTo('compta@teranga.sn') && $m->document instanceof Invoice);
+
+    // Document de la fiche et fichier ajouté, gardé dans la fiche
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $file = fn (string $name) => \Illuminate\Http\UploadedFile::fake()->create($name, 10);
+    $json = ['Accept' => 'application/json'];
+    $doc = $this->post("/api/v1/invoices/{$invoice['id']}/documents", ['file' => $file('annexe.pdf')], $json)->assertCreated()->json('data.id');
+    $this->post("/api/v1/invoices/{$invoice['id']}/send", ['to' => ['a@b.sn'], 'subject' => 'X', 'message' => 'Y', 'document_ids' => [$doc], 'files' => [$file('photo.zip')], 'keep_files' => '1'], $json)->assertOk();
+    \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => array_slice(array_column($m->files, 'name'), 1) === ['annexe.pdf', 'photo.zip']);
+    $this->getJson("/api/v1/invoices/{$invoice['id']}/documents")->assertJsonCount(2, 'data');
 });

@@ -55,6 +55,10 @@ it('relance une facture impayée à la main et signale les paliers chaque matin'
     expect($draft['level'])->toBe(1)->and($draft['message'])->toContain('100 000');
     $this->postJson("/api/v1/invoices/{$invoice->id}/remind", ['to' => ['client@example.com'], 'subject' => $draft['subject'], 'message' => $draft['message']])
         ->assertOk()->assertJsonCount(1, 'data.reminders');
+    // Une pièce jointe ajoutée part avec la relance
+    $other = issuedInvoice(due: now()->subDay()->toDateString());
+    $this->post("/api/v1/invoices/{$other->id}/remind", ['to' => ['client@example.com'], 'subject' => 'Rappel', 'message' => 'Bonjour', 'files' => [\Illuminate\Http\UploadedFile::fake()->create('releve.pdf', 10)]], ['Accept' => 'application/json'])->assertOk();
+    Mail::assertSent(\App\Mail\QuoteMail::class, fn ($m) => ($m->files[1]['name'] ?? null) === 'releve.pdf');
 
     // Palier 1 (7 jours) déjà relancé à la main : rien de plus ce matin
     $this->artisan('invoices:remind')->assertSuccessful();

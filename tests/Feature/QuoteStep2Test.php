@@ -321,13 +321,14 @@ it('joint à l\'e-mail des documents du devis et des fichiers, gardés ou non da
 
 it('ne garde pas les fichiers quand l\'envoi de l\'e-mail échoue', function () {
     \Illuminate\Support\Facades\Storage::fake('local');
-    config(['mail.default' => 'log']);
+    // Serveur d'e-mail injoignable
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
     Sanctum::actingAs(userWithRole('sales'));
     $quote = quoteWithLines();
     $this->post("/api/v1/quotes/{$quote['id']}/send", [
         'to' => ['client@example.sn'], 'subject' => 'Devis', 'message' => 'Bonjour', 'keep_files' => '1',
         'files' => [\Illuminate\Http\UploadedFile::fake()->create('garantie.pdf', 10)],
-    ], ['Accept' => 'application/json'])->assertStatus(503);
+    ], ['Accept' => 'application/json'])->assertStatus(502);
     $this->getJson("/api/v1/quotes/{$quote['id']}/documents")->assertJsonCount(0, 'data');
 });
 
