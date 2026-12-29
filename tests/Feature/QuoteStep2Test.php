@@ -262,7 +262,8 @@ it('propose les adresses du client et de ses contacts pour l\'envoi', function (
     $this->getJson("/api/v1/quotes/{$quote['id']}/email-draft")->assertOk()
         ->assertJsonPath('data.suggestions.0.email', 'contact@teranga.sn')
         ->assertJsonPath('data.suggestions.1.name', 'Awa Ndiaye')
-        ->assertJsonPath('data.subject', "Devis {$quote['number']} — Vidéosurveillance");
+        ->assertJsonPath('data.subject', "Devis {$quote['number']} — Vidéosurveillance")
+        ->assertJsonPath('data.attachments_max_bytes', 18 * 1024 * 1024);
 });
 
 it('envoie le devis par e-mail avec le PDF, le passe à « Envoyé » et garde l\'envoi', function () {

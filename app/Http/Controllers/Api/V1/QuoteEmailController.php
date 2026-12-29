@@ -51,6 +51,9 @@ class QuoteEmailController extends Controller
                 ->map(fn ($address) => ['email' => $address, 'name' => $l->contact->full_name, 'label' => $l->role ?: $l->contact->job_title]));
         $draft['suggestions'] = $linked->concat($draft['suggestions'])->unique('email')->values();
 
+        // Annonce les pièces jointes au choix : le web ne les propose qu'à une API qui sait les joindre
+        $draft['attachments_max_bytes'] = DocumentMailer::MAX_ATTACHMENTS_BYTES;
+
         return response()->json(['data' => $draft]);
     }
 
