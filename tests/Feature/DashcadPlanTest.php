@@ -83,7 +83,8 @@ it('réserve l\'enregistrement aux comptes qui modifient le chantier ; le techni
     Sanctum::actingAs($pm);
     $plan = $this->postJson("/api/v1/projects/{$project->id}/plans/cad", ['name' => 'RDC', 'client_uuid' => '9d7e1a52-3c11-4b7e-9a4b-1f0e3c2d4a5b'])->json('data');
     // Même client_uuid : pas de doublon
-    $this->postJson("/api/v1/projects/{$project->id}/plans/cad", ['name' => 'RDC', 'client_uuid' => '9d7e1a52-3c11-4b7e-9a4b-1f0e3c2d4a5b'])->assertJsonPath('data.id', $plan['id']);
+    $this->postJson("/api/v1/projects/{$project->id}/plans/cad", ['name' => 'RDC', 'client_uuid' => '9d7e1a52-3c11-4b7e-9a4b-1f0e3c2d4a5b'])->assertOk()->assertJsonPath('data.id', $plan['id']);
+    expect($project->plans()->count())->toBe(1);
 
     Sanctum::actingAs($tech);
     $this->getJson("/api/v1/plans/{$plan['id']}/cad")->assertOk();

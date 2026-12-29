@@ -13,7 +13,7 @@ function articleWithProvider(Provider $provider, float $cost = 40000): array
 }
 
 it('crée l\'offre du fournisseur principal avec l\'article et range les offres du moins cher au plus cher', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     [$main, $cheap, $dear] = Provider::factory()->count(3)->create();
     $article = articleWithProvider($main);
 
@@ -30,7 +30,7 @@ it('crée l\'offre du fournisseur principal avec l\'article et range les offres 
 });
 
 it('fait suivre au coût de l\'article le prix de son fournisseur principal', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     [$main, $other] = Provider::factory()->count(2)->create();
     $article = articleWithProvider($main);
     $mainOffer = ArticleProvider::where(['article_id' => $article['id'], 'provider_id' => $main->id])->firstOrFail();
@@ -58,7 +58,7 @@ it('fait suivre au coût de l\'article le prix de son fournisseur principal', fu
 });
 
 it('enlève un fournisseur, mais pas le principal tant qu\'il en reste d\'autres', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     [$main, $other] = Provider::factory()->count(2)->create();
     $article = articleWithProvider($main);
     $mainOffer = ArticleProvider::where(['article_id' => $article['id'], 'provider_id' => $main->id])->firstOrFail();
@@ -73,7 +73,7 @@ it('enlève un fournisseur, mais pas le principal tant qu\'il en reste d\'autres
 });
 
 it('pré-remplit une ligne d\'achat avec la référence et le prix du fournisseur de l\'achat', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     [$main, $other] = Provider::factory()->count(2)->create();
     $article = articleWithProvider($main);
     $this->postJson("/api/v1/articles/{$article['id']}/providers", ['provider_id' => $other->id, 'unit_cost' => 37000, 'provider_reference' => 'HIK-DOME-4'])->assertCreated();
@@ -88,7 +88,7 @@ it('pré-remplit une ligne d\'achat avec la référence et le prix du fournisseu
 });
 
 it('enregistre le dernier prix payé ; le coût ne suit que le fournisseur principal', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     [$main, $other] = Provider::factory()->count(2)->create();
     $article = articleWithProvider($main);
 
@@ -129,11 +129,16 @@ it('donne le fournisseur de l\'achat comme principal à un article qui n\'en a p
 });
 
 it('cache les prix des offres sans costs.view et réserve leur gestion à stock.update', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     $provider = Provider::factory()->create();
     $article = articleWithProvider($provider);
 
+    // Le magasinier voit les prix d'achat et gère les offres
     Sanctum::actingAs(userWithRole('storekeeper'));
+    expect($this->getJson("/api/v1/articles/{$article['id']}/providers")->assertOk()->json('data.0'))->toHaveKey('unit_cost');
+
+    // Gestion du stock sans costs.view : ni lecture ni saisie des prix
+    Sanctum::actingAs(userWithRole('project_manager')->givePermissionTo('stock.update'));
     $offer = $this->getJson("/api/v1/articles/{$article['id']}/providers")->assertOk()->json('data.0');
     expect($offer)->not->toHaveKeys(['unit_cost', 'last_purchase_cost'])->and($offer['provider_id'])->toBe($provider->id);
     $this->patchJson("/api/v1/article-providers/{$offer['id']}", ['provider_reference' => 'REF-FOURN'])->assertOk();
@@ -148,7 +153,7 @@ it('cache les prix des offres sans costs.view et réserve leur gestion à stock.
 });
 
 it('liste les articles que vend un fournisseur et copie les offres en dupliquant un article', function () {
-    Sanctum::actingAs(userWithRole('accountant'));
+    Sanctum::actingAs(userWithRole('manager'));
     [$main, $other] = Provider::factory()->count(2)->create();
     $article = articleWithProvider($main);
     $this->postJson("/api/v1/articles/{$article['id']}/providers", ['provider_id' => $other->id, 'unit_cost' => 39000])->assertCreated();

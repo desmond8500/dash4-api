@@ -7,6 +7,7 @@ use App\Http\Resources\PlanResource;
 use App\Models\Plan;
 use App\Models\PlanMarker;
 use App\Models\Project;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -244,8 +245,10 @@ class PlanController extends Controller
             'client_uuid' => ['sometimes', 'nullable', 'uuid'],
             ...$this->placeRules($project),
         ], [], ['name' => 'nom', 'doc' => 'plan']);
-        if (! empty($data['client_uuid']) && ($known = $project->plans()->where('client_uuid', $data['client_uuid'])->first())) {
-            return (new PlanResource($known->load(self::MARKERS)))->response();
+        // Renvoi d'une création déjà faite (réponse perdue) : le même plan, même mis à la corbeille depuis
+        $known = fn () => empty($data['client_uuid']) ? null : $project->plans()->withTrashed()->where('client_uuid', $data['client_uuid'])->first();
+        if ($plan = $known()) {
+            return (new PlanResource($plan->load(self::MARKERS)))->response()->setStatusCode(200);
         }
         $doc = $data['doc'] ?? null;
         if ($doc !== null) {
@@ -264,7 +267,15 @@ class PlanController extends Controller
         $plan->created_by = $request->user()->id;
         $this->writeCad($plan, $doc ?? Plan::emptyCad());
         $plan->revision = 1;
-        $plan->save();
+        try {
+            $plan->save();
+        } catch (UniqueConstraintViolationException $e) {
+            // Deux envois en même temps : le premier a créé le plan
+            Storage::disk(Plan::DISK)->delete($plan->path);
+            $existing = $known() ?? throw $e;
+
+            return (new PlanResource($existing->load(self::MARKERS)))->response()->setStatusCode(200);
+        }
 
         return (new PlanResource($plan->load(self::MARKERS)))->response()->setStatusCode(201);
     }
@@ -353,7 +364,7 @@ class PlanController extends Controller
         return (new PlanResource($target->refresh()->load(self::MARKERS)))->additional(['meta' => [
             'conflict' => $conflict,
             'copied' => $target->id !== $plan->id,
-        ]])->response();
+        ]])->response()->setStatusCode(200);
     }
 
     /** Projet DashCAD lisible : objet JSON avec une liste `data`. */
