@@ -139,6 +139,12 @@ class Invoice extends Model
         return max(0, $this->total - (int) $this->credited_amount);
     }
 
+    /** Relevés qui contiennent cette facture. */
+    public function statements(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(InvoiceStatement::class, 'invoice_statement_items')->orderBy('invoice_statements.id');
+    }
+
     public function creditNotes(): HasMany
     {
         return $this->hasMany(CreditNote::class)->orderBy('id');

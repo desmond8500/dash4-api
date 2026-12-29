@@ -43,6 +43,7 @@ final class Attachable
         'projects' => Project::class,
         'quotes' => Quote::class,
         'invoices' => Invoice::class,
+        'invoice-statements' => \App\Models\InvoiceStatement::class,
         'articles' => Article::class,
         'brands' => Brand::class,
         'providers' => Provider::class,

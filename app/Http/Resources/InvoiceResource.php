@@ -25,6 +25,7 @@ class InvoiceResource extends JsonResource
             // Facture groupée, sur la fiche : les devis facturés
             'quotes' => $this->whenLoaded('lines', fn () => $this->lines->filter(fn ($l) => $l->source_quote_id && $l->sourceQuote)
                 ->unique('source_quote_id')->map(fn ($l) => ['id' => $l->sourceQuote->id, 'number' => $l->sourceQuote->number, 'title' => $l->sourceQuote->title])->values()),
+            'statements' => $this->whenLoaded('statements', fn () => $this->statements->map(fn ($s) => ['id' => $s->id, 'number' => $s->number])->values()),
             'quote_deposit_id' => $this->quote_deposit_id,
             'client_id' => $this->client_id,
             'client' => $this->whenLoaded('client', fn () => $this->client ? ['id' => $this->client->id, 'name' => $this->client->name] : null),

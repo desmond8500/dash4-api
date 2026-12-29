@@ -38,7 +38,7 @@ class InvoiceController extends Controller
         'client:id,name', 'project:id,name', 'quote:id,number,title,total', 'bankAccount', 'lines.sourceQuote:id,number,title',
         'payments.creator:id,firstname,lastname', 'emails.sender:id,firstname,lastname',
         'creator:id,firstname,lastname', 'issuer:id,firstname,lastname',
-        'creditNotes.creator:id,firstname,lastname', 'reminders.sender:id,firstname,lastname',
+        'creditNotes.creator:id,firstname,lastname', 'reminders.sender:id,firstname,lastname', 'statements',
     ];
 
     /**

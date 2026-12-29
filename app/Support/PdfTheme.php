@@ -20,6 +20,7 @@ final class PdfTheme
         'proposal' => '#219c90',         // Proposition technique : vert d'eau
         'invoice' => '#0a64e6',          // Facture : bleu
         'deposit' => '#0284c7',          // Facture d'acompte : bleu ciel
+        'statement' => '#1e40af',        // Relevé de factures : bleu foncé
         'credit_note' => '#db2777',      // Avoir : rose
         'delivery_note' => '#dc2626',    // Bordereau de livraison / travaux : rouge
         'purchase_order' => '#a16207',   // Bon de commande fournisseur : ambre

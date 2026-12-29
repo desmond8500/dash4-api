@@ -74,6 +74,7 @@ class AppServiceProvider extends ServiceProvider
             'project' => Project::class,
             'quote' => Quote::class,
             'invoice' => Invoice::class,
+            'invoice_statement' => \App\Models\InvoiceStatement::class,
             'article' => Article::class,
             'provider' => Provider::class,
             'purchase' => Purchase::class,

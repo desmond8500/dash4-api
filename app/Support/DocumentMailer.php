@@ -218,7 +218,7 @@ final class DocumentMailer
         $email->email_signature_id = $signature?->id;
         $document->emails()->save($email);
 
-        activity(match ($document->getMorphClass()) { 'invoice' => 'invoices', 'journal' => 'journals', 'purchase' => 'purchases', default => 'quotes' })
+        activity(match ($document->getMorphClass()) { 'invoice', 'invoice_statement' => 'invoices', 'journal' => 'journals', 'purchase' => 'purchases', default => 'quotes' })
             ->performedOn($document)->causedBy($user)
             ->withProperties(['to' => $data['to'], 'cc' => $data['cc'] ?? []])
             ->log("{$label} envoyé par e-mail");

@@ -97,6 +97,10 @@ it('PDF : la liste des devis en première page, puis chaque devis ; un devis fac
     expect($first)->toContain($a['number'])->toContain($b['number'])->toContain('2 devis regroupés')->not->toContain('Partie facturée')
         ->and(substr_count(substr($html, strlen($first)), '<div class="type">Facture</div>'))->toBe(2);
 
+    // Exemple gardé par la CI, à vérifier à l'œil
+    \Illuminate\Support\Facades\File::ensureDirectoryExists(storage_path('framework/testing/pdf-samples'));
+    file_put_contents(storage_path('framework/testing/pdf-samples/facture-groupee.pdf'), $this->get("/api/v1/invoices/{$created['id']}/pdf")->getContent());
+
     $group = $this->postJson('/api/v1/quotes', ['client_id' => $this->client->id, 'title' => 'Groupe', 'kind' => 'grouped', 'tax_mode' => 'vat'])->json('data');
     $this->postJson("/api/v1/quotes/{$group['id']}/grouped-quotes", ['quote_ids' => [$a['id']]])->assertStatus(422);
 

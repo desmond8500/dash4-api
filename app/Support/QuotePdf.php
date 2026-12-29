@@ -241,6 +241,35 @@ final class QuotePdf
     }
 
     /**
+     * Relevé de factures : la liste avec le reste à payer, puis (`$details`) chaque facture sur ses pages.
+     * Au nom de l'entreprise, ou du client du projet parent si toutes les factures sont de ce projet.
+     */
+    public static function statement(\App\Models\InvoiceStatement $statement, bool $details = true): DomPdf
+    {
+        $statement->load(['client', 'invoices' => fn ($q) => $q->with(['client.phones', 'client.emails', 'project', 'quote.project', 'bankAccount', 'lines', 'payments', 'creditNotes'])]);
+        $projects = $statement->invoices->map(fn (Invoice $i) => $i->project ?? $i->quote?->project);
+        $company = self::issuer($projects->map(fn ($p) => $p?->id)->unique()->count() === 1 ? $projects->first() : null);
+        $signatureOn = $company->signatureSettings()['invoice'] ?? true;
+        $signature = $signatureOn ? self::dataUri('local', $company->signature_path) : null;
+        $stamp = $signatureOn ? self::dataUri('local', $company->stamp_path) : null;
+
+        return self::paged(Pdf::loadView('pdf.invoice_statement', [
+            ...self::common($company),
+            'statement' => $statement,
+            'totals' => $statement->totals(),
+            'bank' => $statement->invoices->pluck('bankAccount')->filter()->first(),
+            'signature' => $signature,
+            'stamp' => $stamp,
+            'details' => $details ? $statement->countedInvoices()->map(fn (Invoice $i) => [
+                ...self::invoiceGrouped($i),
+                'invoice' => $i,
+                'signature' => $i->show_signature ? $signature : null,
+                'stamp' => $i->show_signature ? $stamp : null,
+            ])->all() : [],
+        ])->setPaper('a4'));
+    }
+
+    /**
      * Facture groupée (plusieurs devis) : même présentation, une ligne par devis puis chaque devis sur ses pages.
      * `note` : la ligne ne facture qu'une partie du devis (solde).
      *

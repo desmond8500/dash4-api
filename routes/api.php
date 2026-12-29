@@ -451,6 +451,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Factures et paiements
         Route::get('invoices/summary', [InvoiceController::class, 'summary'])->name('invoices.summary');
         Route::get('invoices/schedule', [InvoiceController::class, 'schedule']);
+        // Relevés de factures : factures émises d'un client dans un seul document
+        Route::apiResource('invoice-statements', \App\Http\Controllers\Api\V1\InvoiceStatementController::class);
+        Route::get('invoice-statements/{invoiceStatement}/pdf', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'pdf']);
+        Route::get('invoice-statements/{invoiceStatement}/email-draft', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'emailDraft']);
+        Route::post('invoice-statements/{invoiceStatement}/send', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'send']);
+        Route::post('invoice-statements/{invoiceStatement}/payments', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'addPayment']);
         Route::get('invoices/groupable-quotes', [InvoiceController::class, 'groupableQuotes']);
         Route::apiResource('invoices', InvoiceController::class);
         Route::post('invoices/{invoice}/lines', [InvoiceController::class, 'addLine']);

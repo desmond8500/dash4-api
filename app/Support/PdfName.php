@@ -60,6 +60,12 @@ final class PdfName
             [$invoice->project?->name, $invoice->quote?->project?->name, $invoice->client?->name]);
     }
 
+    /** « Date - Relevé REL-2026-0001 - Client ». */
+    public static function statement(\App\Models\InvoiceStatement $statement): string
+    {
+        return self::named($statement->issued_at, "Relevé {$statement->number}", [$statement->client?->name]);
+    }
+
     public static function creditNote(CreditNote $note): string
     {
         $invoice = $note->invoice;
