@@ -2,15 +2,19 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\Api\V1\DocumentController;
 use App\Mail\QuoteMail;
 use App\Models\Client;
+use App\Models\Document;
 use App\Models\EmailSignature;
 use App\Models\QuoteEmail;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Testing\Fakes\MailFake;
 use Throwable;
 
@@ -20,6 +24,69 @@ use Throwable;
  */
 final class DocumentMailer
 {
+    /** Pièces jointes d'un e-mail, PDF compris : au-delà, beaucoup de messageries refusent le message (25 Mo une fois encodé). */
+    public const MAX_ATTACHMENTS_BYTES = 18 * 1024 * 1024;
+
+    /** Pièces jointes au choix : `document_ids` (documents de la fiche), `files` (fichiers envoyés), `keep_files` (les garder dans la fiche). */
+    public static function attachmentRules(): array
+    {
+        return [
+            'document_ids' => ['sometimes', 'array', 'max:20'],
+            'document_ids.*' => ['integer', 'distinct'],
+            'files' => ['sometimes', 'array', 'max:10'],
+            'files.*' => ['file', 'max:'.DocumentController::MAX_KB, 'extensions:'.implode(',', DocumentController::EXTENSIONS)],
+            'keep_files' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * Pièces jointes de documents de la fiche, dans l'ordre demandé ; un document d'une autre fiche est refusé.
+     *
+     * @param  list<int>  $ids
+     * @return list<array{name: string, data: string, mime: string}>
+     */
+    public static function documentFiles(Model $record, array $ids): array
+    {
+        $documents = $record->documents()->whereKey($ids)->get()->keyBy('id');
+        abort_if($documents->count() !== count($ids), 422, "Un document à joindre n'est plus dans cette fiche. Rouvrez la fenêtre d'envoi.");
+        self::ensureSize((int) $documents->sum('size'));
+        $disk = Storage::disk(Document::DISK);
+
+        return array_map(function ($id) use ($documents, $disk) {
+            $document = $documents[$id];
+            abort_unless($disk->exists($document->path), 422, "Le fichier « {$document->name} » est introuvable sur le serveur.");
+            // Nom affiché sans extension (renommé) : celle du fichier, pour qu'il s'ouvre chez le client
+            $ext = pathinfo($document->path, PATHINFO_EXTENSION);
+            $name = pathinfo($document->name, PATHINFO_EXTENSION) === '' && $ext !== '' ? "{$document->name}.{$ext}" : $document->name;
+
+            return ['name' => $name, 'data' => $disk->get($document->path), 'mime' => $document->mime_type ?? 'application/octet-stream'];
+        }, array_values($ids));
+    }
+
+    /**
+     * @param  list<UploadedFile>  $uploads
+     * @return list<array{name: string, data: string, mime: string}>
+     */
+    public static function uploadedFiles(array $uploads): array
+    {
+        self::ensureSize((int) array_sum(array_map(fn (UploadedFile $f) => $f->getSize(), $uploads)));
+
+        return array_map(fn (UploadedFile $f) => [
+            'name' => $f->getClientOriginalName(), 'data' => $f->getContent(), 'mime' => $f->getMimeType() ?? 'application/octet-stream',
+        ], array_values($uploads));
+    }
+
+    /** @param  list<array{data: string}>  $files */
+    public static function ensureTotalSize(array $files): void
+    {
+        self::ensureSize(array_sum(array_map(fn ($f) => strlen($f['data']), $files)));
+    }
+
+    private static function ensureSize(int $bytes): void
+    {
+        abort_if($bytes > self::MAX_ATTACHMENTS_BYTES, 422, 'Les pièces jointes dépassent 18 Mo au total : enlevez-en ou envoyez-les en plusieurs e-mails.');
+    }
+
     /** Brouillon : adresses du client et de ses contacts, signatures de l'expéditeur. */
     public static function draft(?Client $client, User $user, string $subject, string $message): array
     {
@@ -70,7 +137,7 @@ final class DocumentMailer
     /**
      * Envoie et garde la trace (relation `emails()` du document).
      *
-     * @param  list<array{name: string, data: string}>  $files
+     * @param  list<array{name: string, data: string, mime?: string}>  $files
      */
     public static function send(Model $document, array $data, array $files, User $user, string $label): QuoteEmail
     {

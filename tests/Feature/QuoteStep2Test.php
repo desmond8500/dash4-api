@@ -287,6 +287,49 @@ it('envoie le devis par e-mail avec le PDF, le passe à « Envoyé » et garde l
         && count($mail->attachments()) === 2);
 });
 
+it('joint à l\'e-mail des documents du devis et des fichiers, gardés ou non dans le devis', function () {
+    Mail::fake();
+    \Illuminate\Support\Facades\Storage::fake('local');
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = quoteWithLines();
+    $file = fn (string $name, int $kb = 10) => \Illuminate\Http\UploadedFile::fake()->create($name, $kb);
+    $doc = $this->post("/api/v1/quotes/{$quote['id']}/documents", ['file' => $file('fiche.pdf'), 'name' => 'Fiche technique'], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+    $mail = ['to' => ['client@example.sn'], 'subject' => 'Devis', 'message' => 'Bonjour'];
+    $send = fn (array $extra) => $this->post("/api/v1/quotes/{$quote['id']}/send", [...$mail, ...$extra], ['Accept' => 'application/json']);
+    $documents = fn () => collect($this->getJson("/api/v1/quotes/{$quote['id']}/documents")->json('data'))->pluck('name');
+
+    // Document du devis (extension ajoutée au nom) et fichier joint une seule fois
+    $send(['document_ids' => [$doc], 'files' => [$file('plan.dwg')], 'keep_files' => '0'])->assertOk()
+        ->assertJsonPath('data.emails.0.attachments', fn ($names) => count($names) === 3 && array_slice($names, 1) === ['Fiche technique.pdf', 'plan.dwg']);
+    expect($documents())->toHaveCount(1);
+    Mail::assertSent(QuoteMail::class, fn (QuoteMail $m) => count($m->attachments()) === 3);
+
+    // Gardé dans les documents du devis ; aussi avec la proposition technique seule
+    $send(['document' => 'proposal', 'files' => [$file('garantie.pdf')], 'keep_files' => '1'])->assertOk();
+    expect($documents())->toHaveCount(2)->toContain('garantie.pdf');
+
+    // Refusés : document d'une autre fiche, format interdit, plus de 18 Mo
+    $other = quoteWithLines();
+    $foreign = $this->post("/api/v1/quotes/{$other['id']}/documents", ['file' => $file('autre.pdf')], ['Accept' => 'application/json'])->json('data.id');
+    $send(['document_ids' => [$foreign]])->assertStatus(422);
+    $send(['files' => [$file('virus.exe')]])->assertStatus(422);
+    $send(['files' => [$file('a.zip', 10000), $file('b.zip', 10000)], 'keep_files' => '1'])->assertStatus(422);
+    expect($documents())->toHaveCount(2);
+    Mail::assertSentCount(2);
+});
+
+it('ne garde pas les fichiers quand l\'envoi de l\'e-mail échoue', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
+    config(['mail.default' => 'log']);
+    Sanctum::actingAs(userWithRole('sales'));
+    $quote = quoteWithLines();
+    $this->post("/api/v1/quotes/{$quote['id']}/send", [
+        'to' => ['client@example.sn'], 'subject' => 'Devis', 'message' => 'Bonjour', 'keep_files' => '1',
+        'files' => [\Illuminate\Http\UploadedFile::fake()->create('garantie.pdf', 10)],
+    ], ['Accept' => 'application/json'])->assertStatus(503);
+    $this->getJson("/api/v1/quotes/{$quote['id']}/documents")->assertJsonCount(0, 'data');
+});
+
 it('joint le PDF sans la feuille de suivi à l\'e-mail ; au téléchargement elle est en option', function () {
     Mail::fake();
     Sanctum::actingAs(userWithRole('sales'));

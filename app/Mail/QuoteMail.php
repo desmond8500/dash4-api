@@ -13,7 +13,7 @@ use Illuminate\Mail\Mailables\Envelope;
 /** Document (devis, facture) envoyé au client : message rédigé par l'utilisateur, PDF joints. */
 class QuoteMail extends Mailable
 {
-    /** @param array<int, array{name: string, data: string}> $files */
+    /** @param array<int, array{name: string, data: string, mime?: string}> $files `mime` : PDF par défaut */
     public function __construct(
         public Model $document,
         public string $mailSubject,
@@ -55,7 +55,7 @@ class QuoteMail extends Mailable
     public function attachments(): array
     {
         return array_map(
-            fn (array $f) => Attachment::fromData(fn () => $f['data'], $f['name'])->withMime('application/pdf'),
+            fn (array $f) => Attachment::fromData(fn () => $f['data'], $f['name'])->withMime($f['mime'] ?? 'application/pdf'),
             $this->files,
         );
     }
