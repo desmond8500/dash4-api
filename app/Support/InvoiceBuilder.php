@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  *  - 100 % d'une partie (tout, matériel, matériel + accessoires, main-d'œuvre) : lignes du devis reprises ;
  *  - moins de 100 % : une ligne « Acompte de X % » ;
  *  - reliquat : tout le devis, moins ce qui a déjà été facturé, avoirs déduits (lignes « Déjà facturé »).
+ *  - facture groupée : plusieurs devis acceptés d'un client, une ligne par devis à son reste à facturer.
  * La remise du devis devient une ligne négative ; la taxe et ses taux sont repris du devis.
  */
 final class InvoiceBuilder
@@ -84,6 +85,90 @@ final class InvoiceBuilder
 
             return $invoice;
         });
+    }
+
+    /** Devis du client que l'on peut mettre dans une facture groupée : acceptés, ordinaires, pas dans un devis groupé. */
+    public static function groupable(int $clientId): \Illuminate\Database\Eloquent\Builder
+    {
+        return Quote::query()
+            ->where('client_id', $clientId)
+            ->where('kind', \App\Enums\QuoteKind::Standard->value)
+            ->where('status', \App\Enums\QuoteStatus::Accepted->value)
+            ->whereNull('group_quote_id')
+            ->with(['project:id,name', 'invoices', 'groupInvoiceLines.invoice'])
+            ->orderBy('issued_at')->orderBy('id');
+    }
+
+    /**
+     * Facture groupée : une ligne par devis, à son reste à facturer hors taxes ; la taxe s'applique à l'ensemble.
+     *
+     * @param  list<int>  $ids  dans l'ordre voulu sur la facture
+     */
+    public static function fromQuotes(array $ids, ?string $title, User $by): Invoice
+    {
+        return DB::transaction(function () use ($ids, $title, $by) {
+            // Verrou : deux factures créées en même temps ne facturent pas deux fois le même devis
+            $found = Quote::query()->whereKey($ids)->with(['project:id,name', 'invoices', 'groupInvoiceLines.invoice'])->lockForUpdate()->get()->keyBy('id');
+            abort_if($found->count() !== count($ids), 404, 'Devis introuvable.');
+            $quotes = collect($ids)->map(fn ($id) => $found[$id]);
+            $first = $quotes->first();
+
+            foreach ($quotes as $quote) {
+                GroupedQuotes::ensureNotInGroup($quote);
+                abort_if($quote->isGrouped(), 422, "Le devis {$quote->number} est un devis groupé : facturez-le depuis sa fiche.");
+                abort_if($quote->client_id !== $first->client_id, 422, "Le devis {$quote->number} n'est pas du même client que les autres.");
+                abort_unless($quote->status === \App\Enums\QuoteStatus::Accepted, 422, "Le devis {$quote->number} est « {$quote->status->label()} » : seul un devis accepté se facture.");
+                abort_if($quote->netAmount() - $quote->invoicedNet() <= 0, 422, "Le devis {$quote->number} est déjà entièrement facturé.");
+                abort_unless(self::taxKey($quote) === self::taxKey($first), 422, "Le devis {$quote->number} n'a pas la même taxe que le devis {$first->number} : faites deux factures.");
+            }
+
+            $same = fn (string $key) => $quotes->pluck($key)->unique()->count() === 1 ? $first->{$key} : null;
+            $invoice = new Invoice([
+                'client_id' => $first->client_id,
+                'project_id' => $same('project_id'),
+                'title' => $title ?: 'Facture groupée',
+                'introduction' => 'Suivant nos devis acceptés '.$quotes->pluck('number')->implode(', ').'.',
+                'payment_terms' => $same('payment_terms'),
+                'tax_mode' => $first->tax_mode->value,
+                'bank_account_id' => $same('bank_account_id') ?? BankAccount::query()->where('is_default', true)->value('id'),
+                'show_signature' => $quotes->every(fn (Quote $q) => $q->show_signature),
+            ]);
+            $invoice->scope = InvoiceScope::Custom;
+            $invoice->vat_rate = $first->vat_rate;
+            $invoice->brs_rate = $first->brs_rate;
+            $invoice->created_by = $by->id;
+            $invoice->save();
+
+            foreach ($quotes as $position => $quote) {
+                $already = $quote->invoicedNet();
+                $line = $invoice->lines()->make([
+                    'position' => $position,
+                    'designation' => "Devis {$quote->number} — {$quote->title}",
+                    'reference' => collect([
+                        $quote->issued_at ? 'Du '.$quote->issued_at->format('d/m/Y') : null,
+                        $quote->project?->name ? 'Projet '.$quote->project->name : null,
+                        $already > 0 ? 'Solde, '.number_format($already, 0, ',', ' ').' déjà facturés sur '.number_format($quote->netAmount(), 0, ',', ' ').' HT' : null,
+                    ])->filter()->implode(' · ') ?: null,
+                    'quantity' => 1,
+                    'unit_price' => $quote->netAmount() - $already,
+                ]);
+                $line->source_quote_id = $quote->id;
+                $line->save();
+            }
+            $invoice->recalculate();
+
+            return $invoice;
+        });
+    }
+
+    /** Taxe et taux : les devis d'une même facture doivent avoir les mêmes. */
+    private static function taxKey(Quote $quote): string
+    {
+        return $quote->tax_mode->value.match ($quote->tax_mode->value) {
+            'vat' => ':'.$quote->vat_rate,
+            'brs' => ':'.$quote->brs_rate,
+            default => '',
+        };
     }
 
     /** Facture libre (sans devis). */
@@ -181,7 +266,14 @@ final class InvoiceBuilder
     /** @return list<array<string, mixed>> une ligne négative par facture déjà faite sur ce devis */
     private static function deductions(Quote $quote, Invoice $current): array
     {
-        return Invoice::query()
+        $grouped = $quote->countedGroupLines()->filter(fn ($l) => $l->netTotal() !== 0)->map(fn ($l) => [
+            'designation' => 'Déjà facturé : '.($l->invoice->number ?? 'brouillon').' — '.$l->invoice->title
+                .($l->invoice->credited_amount > 0 ? ' (avoirs déduits)' : ''),
+            'quantity' => 1,
+            'unit_price' => -$l->netTotal(),
+        ])->values()->all();
+
+        return [...Invoice::query()
             ->where('quote_id', $quote->id)
             ->whereKeyNot($current->id)
             ->where('status', '!=', InvoiceStatus::Cancelled->value)
@@ -192,6 +284,6 @@ final class InvoiceBuilder
                     .($i->credited_amount > 0 ? ' (avoirs déduits)' : ''),
                 'quantity' => 1,
                 'unit_price' => -$i->netSubtotal(),
-            ])->values()->all();
+            ])->values()->all(), ...$grouped];
     }
 }

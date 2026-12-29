@@ -15,7 +15,7 @@ final class QuoteEditing
     public const FULL = [
         'client:id,name', 'project:id,name,manager_id', 'bankAccount', 'creator:id,firstname,lastname', 'sections.lines.article:id,designation,reference,image_path,quantity,unit,deleted_at',
         'groupQuote:id,number,title,status', 'groupedQuotes.project:id,name',
-        'deposits', 'expenses.document', 'expenses.creator:id,firstname,lastname', 'deliveryNotes.lines', 'emails.sender:id,firstname,lastname', 'invoices',
+        'deposits', 'expenses.document', 'expenses.creator:id,firstname,lastname', 'deliveryNotes.lines', 'emails.sender:id,firstname,lastname', 'invoices', 'groupInvoiceLines.invoice',
     ];
 
     /**

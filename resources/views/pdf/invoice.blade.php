@@ -30,6 +30,7 @@
             <div class="muted" style="font-size:9.5px">{{ $invoice->client?->phones->first()?->number }}@if ($invoice->client?->phones->first() && $invoice->client?->emails->first()) · @endif{{ $invoice->client?->emails->first()?->address }}</div>
         @endif
         @if ($invoice->project)<div style="margin-top:1mm"><span class="label">Projet :</span> {{ $invoice->project->name }}</div>@endif
+        @if (! $invoice->quote_id && ! empty($groupedRows))<div><span class="label">Devis :</span> {{ count($groupedRows) }} devis regroupés</div>@endif
         @if ($invoice->quote)<div><span class="label">Devis :</span> {{ $invoice->quote->number }}</div>@endif
     </td>
     <td class="doc-title">
@@ -62,7 +63,7 @@
                 <td class="center">{{ $loop->iteration }}</td>
                 <td class="designation">{{ $row['quote']->number }}</td>
                 <td class="center">{{ $date($row['quote']->issued_at) }}</td>
-                <td>{{ $row['quote']->title }}@if ($row['quote']->project)<div class="ref">Projet {{ $row['quote']->project->name }}</div>@endif</td>
+                <td>{{ $row['quote']->title }}@if ($row['quote']->project)<div class="ref">Projet {{ $row['quote']->project->name }}</div>@endif @if (! empty($row['note']))<div class="ref">{{ $row['note'] }}</div>@endif</td>
                 <td class="num right">{{ $money($row['line']->line_total) }}</td>
             </tr>
         @endforeach

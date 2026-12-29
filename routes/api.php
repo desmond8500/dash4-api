@@ -451,6 +451,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Factures et paiements
         Route::get('invoices/summary', [InvoiceController::class, 'summary'])->name('invoices.summary');
         Route::get('invoices/schedule', [InvoiceController::class, 'schedule']);
+        Route::get('invoices/groupable-quotes', [InvoiceController::class, 'groupableQuotes']);
         Route::apiResource('invoices', InvoiceController::class);
         Route::post('invoices/{invoice}/lines', [InvoiceController::class, 'addLine']);
         Route::patch('invoice-lines/{line}', [InvoiceController::class, 'updateLine']);

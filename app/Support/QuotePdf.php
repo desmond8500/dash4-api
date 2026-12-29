@@ -190,11 +190,13 @@ final class QuotePdf
      */
     public static function invoiceProposals(Invoice $invoice): array
     {
+        $sources = $invoice->lines()->whereNotNull('source_quote_id')->pluck('source_quote_id')->unique()->values();
         $quote = $invoice->quote_id ? Quote::query()->find($invoice->quote_id) : null;
-        if (! $quote) {
+        if (! $quote && $sources->isEmpty()) {
             return [];
         }
-        $quotes = $quote->isGrouped() ? $quote->groupedQuotes()->get()->map(fn (Quote $q) => Quote::query()->findOrFail($q->id)) : collect([$quote]);
+        $quotes = $sources->isNotEmpty() ? $sources->map(fn ($id) => Quote::query()->find($id))->filter()->values()
+            : ($quote->isGrouped() ? $quote->groupedQuotes()->get()->map(fn (Quote $q) => Quote::query()->findOrFail($q->id)) : collect([$quote]));
 
         return $quotes->map(fn (Quote $q) => self::proposalData($q))
             ->filter(fn (array $p) => $p['sections']->isNotEmpty())
@@ -210,6 +212,10 @@ final class QuotePdf
      */
     public static function invoiceGrouped(Invoice $invoice): array
     {
+        $sources = $invoice->lines->pluck('source_quote_id')->filter()->unique()->values();
+        if ($sources->isNotEmpty()) {
+            return self::invoiceOfQuotes($invoice, $sources->all());
+        }
         $quote = $invoice->quote;
         if (! $quote || ! $quote->isGrouped()) {
             return ['groupedQuotes' => collect(), 'groupedRows' => [], 'otherLines' => $invoice->lines];
@@ -232,6 +238,32 @@ final class QuotePdf
         }
 
         return ['groupedQuotes' => $grouped, 'groupedRows' => $rows, 'otherLines' => $others];
+    }
+
+    /**
+     * Facture groupée (plusieurs devis) : même présentation, une ligne par devis puis chaque devis sur ses pages.
+     * `note` : la ligne ne facture qu'une partie du devis (solde).
+     *
+     * @param  list<int>  $ids
+     */
+    private static function invoiceOfQuotes(Invoice $invoice, array $ids): array
+    {
+        $quotes = Quote::withTrashed()->whereKey($ids)->with([
+            'project:id,name', 'client.phones', 'client.emails',
+            'sections' => fn ($q) => $q->where('is_visible', true), 'sections.lines',
+        ])->get()->keyBy('id');
+        [$rows, $others] = $invoice->lines->partition(fn ($l) => $l->source_quote_id && $quotes->has($l->source_quote_id));
+
+        return [
+            'groupedQuotes' => collect($ids)->map(fn ($id) => $quotes->get($id))->filter()->values(),
+            'groupedRows' => $rows->map(function ($l) use ($quotes) {
+                $quote = $quotes[$l->source_quote_id];
+
+                return ['quote' => $quote, 'line' => $l, 'note' => $l->line_total === $quote->netAmount() ? null
+                    : 'Partie facturée ici, sur un devis de '.number_format($quote->netAmount(), 0, ',', ' ').' HT'];
+            })->values()->all(),
+            'otherLines' => $others->values(),
+        ];
     }
 
     public static function creditNote(\App\Models\CreditNote $note): DomPdf
@@ -619,7 +651,10 @@ final class QuotePdf
     {
         $deposits = $quote->deposits()->with(['invoices' => fn ($q) => $q->with('emails')])->orderBy('due_date')->orderBy('id')->get();
         $invoices = $quote->invoices()->whereIn('status', \App\Enums\InvoiceStatus::counted())->get();
-        $paidByInvoices = $quote->total > 0 && $invoices->filter(fn ($i) => $i->status === \App\Enums\InvoiceStatus::Paid)->sum('total') >= $quote->total;
+        // Part du devis dans les factures groupées réglées, taxe comprise
+        $groupPaid = $quote->countedGroupLines()->filter(fn ($l) => $l->invoice->status === \App\Enums\InvoiceStatus::Paid);
+        $groupPaidTotal = TaxCalculator::totals((int) $groupPaid->sum('line_total'), $quote->tax_mode, $quote->vat_rate, $quote->brs_rate)['total'];
+        $paidByInvoices = $quote->total > 0 && $invoices->filter(fn ($i) => $i->status === \App\Enums\InvoiceStatus::Paid)->sum('total') + $groupPaidTotal >= $quote->total;
 
         $rows = [[
             'label' => 'Devis '.$quote->number,
@@ -627,7 +662,7 @@ final class QuotePdf
             'deposited_at' => $quote->sent_at,
             'payable' => $deposits->isEmpty(),
             'paid' => $paidByInvoices,
-            'paid_at' => $paidByInvoices ? $invoices->max('paid_at') : null,
+            'paid_at' => $paidByInvoices ? $invoices->concat($groupPaid->map(fn ($l) => $l->invoice))->max('paid_at') : null,
         ]];
         foreach ($deposits as $deposit) {
             $rows[] = [

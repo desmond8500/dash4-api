@@ -22,6 +22,9 @@ class InvoiceResource extends JsonResource
             'percent' => $this->percent,
             'quote_id' => $this->quote_id,
             'quote' => $this->whenLoaded('quote', fn () => $this->quote ? ['id' => $this->quote->id, 'number' => $this->quote->number, 'title' => $this->quote->title, 'total' => $this->quote->total] : null),
+            // Facture groupée, sur la fiche : les devis facturés
+            'quotes' => $this->whenLoaded('lines', fn () => $this->lines->filter(fn ($l) => $l->source_quote_id && $l->sourceQuote)
+                ->unique('source_quote_id')->map(fn ($l) => ['id' => $l->sourceQuote->id, 'number' => $l->sourceQuote->number, 'title' => $l->sourceQuote->title])->values()),
             'quote_deposit_id' => $this->quote_deposit_id,
             'client_id' => $this->client_id,
             'client' => $this->whenLoaded('client', fn () => $this->client ? ['id' => $this->client->id, 'name' => $this->client->name] : null),
@@ -47,7 +50,7 @@ class InvoiceResource extends JsonResource
             'remaining_amount' => $this->remainingAmount(),
             'creditable_amount' => $this->creditableAmount(),
             'paid_at' => $this->paid_at?->toIso8601String(),
-            'lines' => $this->whenLoaded('lines', fn () => $this->lines->map(fn ($l) => $l->only(['id', 'position', 'designation', 'reference', 'unit', 'quantity', 'unit_price', 'line_total']))->values()),
+            'lines' => $this->whenLoaded('lines', fn () => $this->lines->map(fn ($l) => $l->only(['id', 'position', 'designation', 'reference', 'unit', 'quantity', 'unit_price', 'line_total', 'source_quote_id']))->values()),
             'payments' => $this->whenLoaded('payments', fn () => $this->payments->map(fn ($p) => [
                 'id' => $p->id,
                 'amount' => $p->amount,

@@ -151,6 +151,31 @@ class Quote extends Model
         return $this->hasMany(Invoice::class)->orderBy('id');
     }
 
+    /** Lignes de factures groupées (plusieurs devis) qui facturent ce devis. */
+    public function groupInvoiceLines(): HasMany
+    {
+        return $this->hasMany(InvoiceLine::class, 'source_quote_id')->orderBy('id');
+    }
+
+    /** Lignes de factures groupées qui comptent : facture ni annulée, ni supprimée. */
+    public function countedGroupLines(): \Illuminate\Support\Collection
+    {
+        return $this->groupInvoiceLines->filter(fn (InvoiceLine $l) => $l->invoice && $l->invoice->status !== \App\Enums\InvoiceStatus::Cancelled)->values();
+    }
+
+    /** Net hors taxes du devis, remise déduite. */
+    public function netAmount(): int
+    {
+        return (int) $this->subtotal - (int) $this->discount_amount;
+    }
+
+    /** Hors taxes déjà facturé : factures du devis (non annulées) et sa part des factures groupées, avoirs déduits. */
+    public function invoicedNet(): int
+    {
+        return (int) $this->invoices->filter(fn (Invoice $i) => $i->status !== \App\Enums\InvoiceStatus::Cancelled)->sum(fn (Invoice $i) => $i->netSubtotal())
+            + (int) $this->countedGroupLines()->sum(fn (InvoiceLine $l) => $l->netTotal());
+    }
+
     public function emails(): HasMany
     {
         return $this->hasMany(QuoteEmail::class)->latest('sent_at');

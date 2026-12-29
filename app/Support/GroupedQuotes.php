@@ -32,7 +32,8 @@ final class GroupedQuotes
             ->where('kind', QuoteKind::Standard->value)
             ->whereIn('status', array_map(fn ($s) => $s->value, self::GROUPABLE_STATUSES))
             ->where(fn ($q) => $q->whereNull('group_quote_id')->when($groupId, fn ($w) => $w->orWhere('group_quote_id', $groupId)))
-            ->whereDoesntHave('invoices', fn ($q) => $q->where('status', '!=', InvoiceStatus::Cancelled->value));
+            ->whereDoesntHave('invoices', fn ($q) => $q->where('status', '!=', InvoiceStatus::Cancelled->value))
+            ->whereDoesntHave('groupInvoiceLines.invoice', fn ($q) => $q->where('status', '!=', InvoiceStatus::Cancelled->value));
     }
 
     /**

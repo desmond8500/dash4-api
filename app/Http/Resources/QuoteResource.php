@@ -126,9 +126,21 @@ class QuoteResource extends JsonResource
                     'total' => $i->total,
                     'paid_amount' => $i->paid_amount,
                     'quote_deposit_id' => $i->quote_deposit_id,
-                ])->values(),
+                    'grouped' => false,
+                ])->concat($this->groupInvoiceLines->filter(fn ($l) => $l->invoice)->map(fn ($l) => [
+                    'id' => $l->invoice->id,
+                    'number' => $l->invoice->number,
+                    'title' => $l->invoice->title,
+                    'status' => ['value' => $l->invoice->status->value, 'label' => $l->invoice->status->label()],
+                    // Facture groupée : la part de ce devis ; total et paiements de toute la facture
+                    'subtotal' => $l->line_total,
+                    'total' => $l->invoice->total,
+                    'paid_amount' => $l->invoice->paid_amount,
+                    'quote_deposit_id' => null,
+                    'grouped' => true,
+                ]))->values(),
                 // Avoirs déduits : une facture annulée par avoir ne compte plus comme facturée
-                'invoiced_net' => $invoiced = (int) $this->invoices->where('status.value', '!=', 'cancelled')->sum(fn ($i) => $i->netSubtotal()),
+                'invoiced_net' => $invoiced = $this->invoicedNet(),
                 'remaining_to_invoice' => max(0, $net - $invoiced),
             ]),
             'delivery_notes' => $this->whenLoaded('deliveryNotes', fn () => $this->deliveryNotes->map(fn ($n) => [

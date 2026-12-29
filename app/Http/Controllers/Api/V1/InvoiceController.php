@@ -35,7 +35,7 @@ use App\Support\PdfName;
 class InvoiceController extends Controller
 {
     public const FULL = [
-        'client:id,name', 'project:id,name', 'quote:id,number,title,total', 'bankAccount', 'lines',
+        'client:id,name', 'project:id,name', 'quote:id,number,title,total', 'bankAccount', 'lines.sourceQuote:id,number,title',
         'payments.creator:id,firstname,lastname', 'emails.sender:id,firstname,lastname',
         'creator:id,firstname,lastname', 'issuer:id,firstname,lastname',
         'creditNotes.creator:id,firstname,lastname', 'reminders.sender:id,firstname,lastname',
@@ -56,7 +56,8 @@ class InvoiceController extends Controller
             ->when($request->boolean('unpaid'), fn ($q) => $q->whereIn('status', [InvoiceStatus::Issued->value, InvoiceStatus::PartiallyPaid->value]))
             ->when($request->boolean('overdue'), fn ($q) => $q->whereIn('status', [InvoiceStatus::Issued->value, InvoiceStatus::PartiallyPaid->value])->whereDate('due_at', '<', now()))
             ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->integer('client_id')))
-            ->when($request->filled('quote_id'), fn ($q) => $q->where('quote_id', $request->integer('quote_id')))
+            ->when($request->filled('quote_id'), fn ($q) => $q->where(fn ($w) => $w->where('quote_id', $request->integer('quote_id'))
+                ->orWhereHas('lines', fn ($l) => $l->where('source_quote_id', $request->integer('quote_id')))))
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->integer('project_id')))
             ->when($request->filled('year'), fn ($q) => $q->whereYear('issued_at', $request->integer('year')))
             ->when($request->filled('search'), function ($q) use ($request) {
@@ -89,8 +90,31 @@ class InvoiceController extends Controller
         ]]);
     }
 
+    /** GET /api/v1/invoices/groupable-quotes?client_id= — devis acceptés du client avec un reste à facturer (facture groupée). */
+    public function groupableQuotes(Request $request): JsonResponse
+    {
+        $this->authorize('create', Invoice::class);
+        $request->validate(['client_id' => ['required', 'integer']]);
+        $quotes = InvoiceBuilder::groupable($request->integer('client_id'))->visibleTo($request->user())->get();
+
+        return response()->json(['data' => $quotes->map(fn (Quote $q) => [
+            'id' => $q->id,
+            'number' => $q->number,
+            'title' => $q->title,
+            'issued_at' => $q->issued_at?->toDateString(),
+            'project' => $q->project ? ['id' => $q->project->id, 'name' => $q->project->name] : null,
+            'tax_mode' => ['value' => $q->tax_mode->value, 'label' => $q->tax_mode->label()],
+            'vat_rate' => $q->vat_rate,
+            'brs_rate' => $q->brs_rate,
+            'net_amount' => $q->netAmount(),
+            'invoiced_net' => $invoiced = $q->invoicedNet(),
+            'remaining_to_invoice' => max(0, $q->netAmount() - $invoiced),
+        ])->filter(fn (array $q) => $q['remaining_to_invoice'] > 0)->values()]);
+    }
+
     /**
      * POST /api/v1/invoices
+     *  - facture groupée : `quote_ids` (plusieurs devis acceptés du même client), `title` ;
      *  - depuis un devis accepté : `quote_id`, `scope` (all, equipment, equipment_accessories, labor, remainder), `percent`, `title` ;
      *  - depuis un acompte prévu sur le devis : `quote_deposit_id` ;
      *  - facture libre : `client_id`, `title`.
@@ -101,12 +125,14 @@ class InvoiceController extends Controller
         $data = $request->validate([
             'client_uuid' => ['nullable', 'uuid'],
             'quote_id' => ['nullable', 'integer', Rule::exists('quotes', 'id')->whereNull('deleted_at')],
+            'quote_ids' => ['sometimes', 'array', 'min:2', 'max:50'],
+            'quote_ids.*' => ['integer', 'distinct'],
             'quote_deposit_id' => ['nullable', 'integer', Rule::exists('quote_deposits', 'id')->whereNull('deleted_at')],
             'scope' => ['sometimes', new Enum(InvoiceScope::class)],
             'percent' => ['sometimes', 'numeric', 'min:0.01', 'max:100'],
             'title' => ['nullable', 'string', 'max:255'],
-            'client_id' => ['required_without_all:quote_id,quote_deposit_id', 'nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at')],
-        ], ['client_id.required_without_all' => 'Choisissez le devis ou le client à facturer.'], [
+            'client_id' => ['required_without_all:quote_id,quote_deposit_id,quote_ids', 'nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at')],
+        ], ['client_id.required_without_all' => 'Choisissez le devis ou le client à facturer.', 'quote_ids.min' => 'Choisissez au moins deux devis.'], [
             'quote_id' => 'devis', 'scope' => 'partie facturée', 'percent' => 'pourcentage', 'title' => 'titre', 'client_id' => 'client',
         ]);
 
@@ -115,7 +141,9 @@ class InvoiceController extends Controller
         }
 
         $user = $request->user();
-        if (! empty($data['quote_deposit_id'])) {
+        if (! empty($data['quote_ids'])) {
+            $invoice = InvoiceBuilder::fromQuotes(array_map('intval', $data['quote_ids']), $data['title'] ?? null, $user);
+        } elseif (! empty($data['quote_deposit_id'])) {
             $deposit = QuoteDeposit::findOrFail($data['quote_deposit_id']);
             $this->ensureInvoiceable($deposit->quote);
             abort_if(Invoice::where('quote_deposit_id', $deposit->id)->where('status', '!=', 'cancelled')->exists(), 422, 'Cet acompte a déjà sa facture.');
