@@ -42,7 +42,7 @@ class PortalController extends Controller
         return response()->json(['data' => [
             'projects' => Portal::projects($client)->with('installedSystems:id,project_id,progress')->latest('updated_at')->get()
                 ->map(fn (Project $p) => $this->projectRow($p)),
-            'quotes' => Portal::quotes($client)->with('project:id,name,client_visible')->orderByDesc('issued_at')->orderByDesc('id')->get()
+            'quotes' => Portal::quotes($client)->with('project:id,name,client_id,client_visible,deleted_at')->orderByDesc('issued_at')->orderByDesc('id')->get()
                 ->map(fn (Quote $q) => [...$this->quoteRow($q), 'unread' => (int) ($unread[$q->id] ?? 0)]),
             'invoices' => Portal::invoices($client)->orderByDesc('issued_at')->orderByDesc('id')->get()->map(fn (Invoice $i) => $this->invoiceRow($i)),
         ]]);
@@ -81,7 +81,7 @@ class PortalController extends Controller
     public function quote(Request $request, int $id): JsonResponse
     {
         $quote = $this->findQuote($request, $id)->load([
-            'project:id,name,client_visible', 'sections' => fn ($q) => $q->where('is_visible', true), 'sections.lines',
+            'project:id,name,client_id,client_visible,deleted_at', 'sections' => fn ($q) => $q->where('is_visible', true), 'sections.lines',
         ]);
         PortalMessage::query()->where('quote_id', $quote->id)->where('from_client', false)->whereNull('read_at')->update(['read_at' => now()]);
 
@@ -207,7 +207,10 @@ class PortalController extends Controller
             'issued_at' => $q->issued_at?->toDateString(),
             'valid_until' => $q->valid_until?->toDateString(),
             'total' => $q->total,
-            'project' => $q->relationLoaded('project') && $q->project?->client_visible ? ['id' => $q->project->id, 'name' => $q->project->name] : null,
+            // Le nom figure déjà sur le PDF du devis ; `visible` : la page du projet s'ouvre
+            'project' => $q->relationLoaded('project') && $q->project ? [
+                'id' => $q->project->id, 'name' => $q->project->name, 'visible' => $q->project->client_visible && ! $q->project->trashed() && $q->project->client_id === $q->client_id,
+            ] : null,
         ];
     }
 

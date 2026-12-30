@@ -246,3 +246,20 @@ it('ferme l\'accès : compte désactivé ou supprimé, client à la corbeille', 
     callAs($admin, 'DELETE', "portal-accounts/{$account->id}")->assertOk();
     callAs($token, 'GET', 'portal/overview')->assertUnauthorized();
 });
+
+it('donne le projet de chaque devis, avec un lien seulement s\'il est montré', function () {
+    $shown = Project::factory()->create(['client_id' => $this->client->id, 'name' => 'Siège']);
+    $shown->forceFill(['client_visible' => true])->save();
+    $hidden = Project::factory()->create(['client_id' => $this->client->id, 'name' => 'Agence']);
+    $a = portalQuote($this->client, 'sent', $shown);
+    $b = portalQuote($this->client, 'accepted', $hidden);
+    $c = portalQuote($this->client);
+    $token = portalToken(portalAccount($this->client));
+
+    $quotes = callAs($token, 'GET', 'portal/overview')->assertOk()->collect('data.quotes')->keyBy('id');
+    expect($quotes[$a->id]['project'])->toBe(['id' => $shown->id, 'name' => 'Siège', 'visible' => true])
+        ->and($quotes[$b->id]['project'])->toBe(['id' => $hidden->id, 'name' => 'Agence', 'visible' => false])
+        ->and($quotes[$c->id]['project'])->toBeNull();
+    callAs($token, 'GET', "portal/quotes/{$b->id}")->assertJsonPath('data.project.visible', false);
+    callAs($token, 'GET', "portal/projects/{$hidden->id}")->assertNotFound();
+});

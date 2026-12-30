@@ -40,6 +40,7 @@ class Project extends Model
             'longitude' => 'float',
             'is_favorite' => 'boolean',
             'client_branding' => 'boolean',
+            'client_visible' => 'boolean',
         ];
     }
 
