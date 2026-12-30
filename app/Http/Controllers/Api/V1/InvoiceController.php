@@ -15,6 +15,7 @@ use App\Models\InvoicePayment;
 use App\Models\Quote;
 use App\Models\QuoteDeposit;
 use App\Support\DocumentMailer;
+use App\Support\MailProjects;
 use App\Support\DocumentNumber;
 use App\Support\InvoiceBuilder;
 use App\Support\QuotePdf;
@@ -333,12 +334,13 @@ class InvoiceController extends Controller
         $this->authorize('view', $invoice);
         abort_if($invoice->isDraft(), 422, 'Émettez la facture avant de l\'envoyer.');
         $remaining = number_format($invoice->remainingAmount(), 0, ',', ' ');
+        $projects = MailProjects::invoice($invoice);
 
         return response()->json(['data' => DocumentMailer::draft(
             $invoice->client,
             $request->user(),
-            "Facture {$invoice->number} — {$invoice->title}",
-            "Bonjour,\n\nVeuillez trouver ci-joint notre facture {$invoice->number} ({$invoice->title}).\n"
+            $projects->subject("Facture {$invoice->number}", $invoice->title),
+            "Bonjour,\n\nVeuillez trouver ci-joint notre facture {$invoice->number} ({$invoice->title}){$projects->text()}.\n"
                 ."Montant restant à régler : {$remaining} F CFA"
                 .($invoice->due_at ? ", avant le {$invoice->due_at->format('d/m/Y')}" : '').".\n\n"
                 .'Nous restons à votre disposition pour toute question.',

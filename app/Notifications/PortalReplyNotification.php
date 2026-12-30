@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Company;
 use App\Models\PortalMessage;
+use App\Support\MailProjects;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -21,11 +22,12 @@ class PortalReplyNotification extends Notification
     {
         $company = Company::current()->name ?: 'Dash4';
         $quote = $this->message->quote;
+        $projects = MailProjects::quote($quote);
 
         return (new MailMessage)
-            ->subject("{$company} — réponse sur le devis {$quote->number}")
+            ->subject($projects->subject("{$company} — réponse sur le devis {$quote->number}"))
             ->greeting("Bonjour {$notifiable->name},")
-            ->line("{$this->message->author_name} vous a répondu au sujet du devis {$quote->number}.")
+            ->line("{$this->message->author_name} vous a répondu au sujet du devis {$quote->number}{$projects->text()}.")
             ->action('Lire la réponse', config('dash4.web_url')."/client/devis/{$quote->id}")
             ->salutation("— {$company}");
     }

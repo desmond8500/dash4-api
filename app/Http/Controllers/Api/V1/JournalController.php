@@ -8,6 +8,7 @@ use App\Http\Resources\JournalResource;
 use App\Models\Journal;
 use App\Models\Task;
 use App\Support\DocumentMailer;
+use App\Support\MailProjects;
 use App\Support\QuotePdf;
 use App\Support\SyncQuery;
 use Illuminate\Http\JsonResponse;
@@ -157,13 +158,14 @@ class JournalController extends Controller
     public function emailDraft(Request $request, Journal $journal): JsonResponse
     {
         $this->authorize('update', $journal);
+        $projects = MailProjects::named($journal->project?->name);
 
         return response()->json(['data' => DocumentMailer::draft(
             $journal->client,
             $request->user(),
-            "Rapport d'intervention du {$journal->date->format('d/m/Y')} — {$journal->title}",
+            $projects->subject("Rapport d'intervention du {$journal->date->format('d/m/Y')}", $journal->title),
             "Bonjour,\n\nVeuillez trouver ci-joint le rapport de notre intervention du {$journal->date->format('d/m/Y')}"
-                ." (« {$journal->title} »).\n\nNous restons à votre disposition pour toute question.",
+                ." (« {$journal->title} »){$projects->text()}.\n\nNous restons à votre disposition pour toute question.",
         )]);
     }
 

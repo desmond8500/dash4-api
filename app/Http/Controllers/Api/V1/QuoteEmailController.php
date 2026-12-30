@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\QuoteResource;
 use App\Models\Quote;
 use App\Support\DocumentMailer;
+use App\Support\MailProjects;
 use App\Support\QuoteEditing;
 use App\Support\QuotePdf;
 use Illuminate\Http\JsonResponse;
@@ -27,19 +28,21 @@ class QuoteEmailController extends Controller
     {
         $proposal = $this->authorizeDocument($request, $quote, false);
 
+        $projects = MailProjects::quote($quote);
+        $about = $projects->repeats($quote->title) ? '' : " pour « {$quote->title} »";
         $draft = $proposal
             ? DocumentMailer::draft(
                 $quote->client,
                 $request->user(),
-                "Proposition technique {$quote->number} — {$quote->title}",
-                "Bonjour,\n\nVeuillez trouver ci-jointe notre proposition technique pour « {$quote->title} ».\n\n"
+                $projects->subject("Proposition technique {$quote->number}", $quote->title),
+                "Bonjour,\n\nVeuillez trouver ci-jointe notre proposition technique{$about}{$projects->text()}.\n\n"
                     .'Nous restons à votre disposition pour en discuter.',
             )
             : DocumentMailer::draft(
                 $quote->client,
                 $request->user(),
-                "Devis {$quote->number} — {$quote->title}",
-                "Bonjour,\n\nVeuillez trouver ci-joint notre devis {$quote->number} pour « {$quote->title} ».\n\n"
+                $projects->subject("Devis {$quote->number}", $quote->title),
+                "Bonjour,\n\nVeuillez trouver ci-joint notre devis {$quote->number}{$about}{$projects->text()}.\n\n"
                     .'Nous restons à votre disposition pour toute question.',
             );
 

@@ -13,6 +13,7 @@ use App\Models\PurchaseLine;
 use App\Models\PurchasePayment;
 use App\Models\PurchaseReception;
 use App\Support\DocumentMailer;
+use App\Support\MailProjects;
 use App\Support\ArticleOffers;
 use App\Support\DocumentNumber;
 use App\Support\QuotePdf;
@@ -378,11 +379,12 @@ class PurchaseController extends Controller
         $this->authorize('order', $purchase);
         $document = $this->mailDocument($request, $purchase);
         $provider = $purchase->provider;
+        $projects = MailProjects::named($purchase->project?->name);
         $draft = $document === 'price_request'
-            ? DocumentMailer::draft(null, $request->user(), "Demande de prix {$purchase->price_request_number}".($purchase->title ? " — {$purchase->title}" : ''),
-                "Bonjour,\n\nPourriez-vous nous faire parvenir vos meilleurs prix et délais de livraison pour les articles de la demande de prix ci-jointe ({$purchase->price_request_number}) ?\n\nMerci d'avance.")
-            : DocumentMailer::draft(null, $request->user(), "Bon de commande {$purchase->number}".($purchase->title ? " — {$purchase->title}" : ''),
-                "Bonjour,\n\nVeuillez trouver ci-joint notre bon de commande {$purchase->number}"
+            ? DocumentMailer::draft(null, $request->user(), $projects->subject("Demande de prix {$purchase->price_request_number}", $purchase->title),
+                "Bonjour,\n\nPourriez-vous nous faire parvenir vos meilleurs prix et délais de livraison pour les articles de la demande de prix ci-jointe ({$purchase->price_request_number}){$projects->text()} ?\n\nMerci d'avance.")
+            : DocumentMailer::draft(null, $request->user(), $projects->subject("Bon de commande {$purchase->number}", $purchase->title),
+                "Bonjour,\n\nVeuillez trouver ci-joint notre bon de commande {$purchase->number}{$projects->text()}"
                     .($purchase->expected_at ? ", pour une livraison souhaitée le {$purchase->expected_at->format('d/m/Y')}" : '')
                     .".\n\nMerci de nous confirmer sa bonne réception et le délai de livraison.");
         $draft['suggestions'] = collect([$provider?->email])->filter()

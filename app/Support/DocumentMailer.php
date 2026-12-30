@@ -124,7 +124,8 @@ final class DocumentMailer
 
         return [
             'suggestions' => $suggestions,
-            'subject' => $subject,
+            // 255 : limite de l'historique, atteinte avec de longs noms de projets
+            'subject' => mb_strlen($subject) > 255 ? mb_substr($subject, 0, 254).'…' : $subject,
             // Pièces jointes au choix : le web ne les propose qu'à une API qui sait les joindre
             'attachments_max_bytes' => self::MAX_ATTACHMENTS_BYTES,
             // Sans signature : la signature choisie à l'envoi (signature_id) est ajoutée sous le message

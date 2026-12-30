@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\InvoiceStatement;
 use App\Support\DocumentMailer;
+use App\Support\MailProjects;
 use App\Support\DocumentNumber;
 use App\Support\PdfName;
 use App\Support\QuotePdf;
@@ -133,12 +134,14 @@ class InvoiceStatementController extends Controller
         $this->authorize('update', $invoiceStatement);
         $numbers = $invoiceStatement->countedInvoices()->pluck('number')->implode(', ');
         $remaining = number_format($invoiceStatement->totals()['remaining'], 0, ',', ' ');
+        $projects = MailProjects::statement($invoiceStatement);
+        $about = $projects->label() ? " ({$projects->label()})" : '';
 
         return response()->json(['data' => DocumentMailer::draft(
             $invoiceStatement->client,
             $request->user(),
-            "Relevé de factures {$invoiceStatement->number}",
-            "Bonjour,\n\nVeuillez trouver ci-joint le relevé {$invoiceStatement->number}, qui regroupe nos factures {$numbers}.\n"
+            $projects->subject("Relevé de factures {$invoiceStatement->number}"),
+            "Bonjour,\n\nVeuillez trouver ci-joint le relevé {$invoiceStatement->number}, qui regroupe nos factures {$numbers}{$about}.\n"
                 ."Montant restant à régler : {$remaining} F CFA.\n\n"
                 .'Nous restons à votre disposition pour toute question.',
         )]);

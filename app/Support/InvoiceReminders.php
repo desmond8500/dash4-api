@@ -44,16 +44,18 @@ final class InvoiceReminders
         $level = $invoice->reminders()->count() + 1;
         $remaining = number_format($invoice->remainingAmount(), 0, ',', ' ');
         $due = ($invoice->due_at ?? $invoice->issued_at)?->format('d/m/Y');
+        $projects = MailProjects::invoice($invoice);
+        $about = "({$invoice->title}){$projects->text()}";
         $intro = match (true) {
-            $level === 1 => "Sauf erreur de notre part, la facture {$invoice->number} ({$invoice->title}) arrivée à échéance le {$due} n'est pas encore réglée.",
-            $level === 2 => "Nous revenons vers vous au sujet de la facture {$invoice->number} ({$invoice->title}), échue depuis le {$due} et toujours impayée.",
-            default => "Malgré nos précédentes relances, la facture {$invoice->number} ({$invoice->title}), échue depuis le {$due}, reste impayée.",
+            $level === 1 => "Sauf erreur de notre part, la facture {$invoice->number} {$about}".($projects->text() ? ',' : '')." arrivée à échéance le {$due} n'est pas encore réglée.",
+            $level === 2 => "Nous revenons vers vous au sujet de la facture {$invoice->number} {$about}, échue depuis le {$due} et toujours impayée.",
+            default => "Malgré nos précédentes relances, la facture {$invoice->number} {$about}, échue depuis le {$due}, reste impayée.",
         };
 
         return DocumentMailer::draft(
             $invoice->client,
             $user,
-            ($level > 1 ? "Relance n° {$level} — " : 'Rappel — ')."facture {$invoice->number}",
+            $projects->subject(($level > 1 ? "Relance n° {$level} — " : 'Rappel — ')."facture {$invoice->number}"),
             "Bonjour,\n\n{$intro}\nMontant restant à régler : {$remaining} F CFA.\n\n"
                 ."Vous trouverez la facture ci-jointe. Si le règlement a déjà été fait, merci de ne pas tenir compte de ce message.\n\n"
                 .'Nous restons à votre disposition pour toute question.',
