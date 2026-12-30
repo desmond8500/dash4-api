@@ -85,6 +85,7 @@ class PortalController extends Controller
     {
         $quote = $this->findQuote($request, $id)->load([
             'project:id,name,client_id,client_visible,deleted_at', 'sections' => fn ($q) => $q->where('is_visible', true), 'sections.lines',
+            'groupedQuotes.sections' => fn ($q) => $q->where('is_visible', true), 'groupedQuotes.sections.lines',
         ]);
         PortalMessage::query()->where('quote_id', $quote->id)->where('from_client', false)->whereNull('read_at')->update(['read_at' => now()]);
 
@@ -93,13 +94,11 @@ class PortalController extends Controller
             'subtotal' => $quote->subtotal,
             'discount_amount' => $quote->discount_amount,
             'tax' => ['label' => $quote->tax_mode->label(), 'amount' => $quote->tax_amount],
-            'sections' => $quote->sections->map(fn ($s) => [
-                'id' => $s->id,
-                'title' => $s->title,
-                'lines' => $s->lines->map(fn ($l) => [
-                    'id' => $l->id, 'designation' => $l->designation, 'reference' => $l->reference, 'unit' => $l->unit,
-                    'quantity' => (float) $l->quantity, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total,
-                ])->values(),
+            'sections' => $this->sections($quote),
+            // Devis groupé : le contenu de chaque devis regroupé, comme dans son PDF
+            'grouped_quotes' => $quote->groupedQuotes->map(fn (Quote $q) => [
+                'id' => $q->id, 'number' => $q->number, 'title' => $q->title, 'subtotal' => $q->subtotal, 'discount_amount' => $q->discount_amount,
+                'sections' => $this->sections($q),
             ])->values(),
             'messages' => $this->thread($quote),
         ]]);
@@ -168,6 +167,19 @@ class PortalController extends Controller
     private function client(Request $request): Client
     {
         return $request->user()->client;
+    }
+
+    /** Sections visibles d'un devis et leurs lignes, sans coût, coefficient ni commentaire. */
+    private function sections(Quote $quote): Collection
+    {
+        return $quote->sections->map(fn ($s) => [
+            'id' => $s->id,
+            'title' => $s->title,
+            'lines' => $s->lines->map(fn ($l) => [
+                'id' => $l->id, 'designation' => $l->designation, 'reference' => $l->reference, 'unit' => $l->unit,
+                'quantity' => (float) $l->quantity, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total,
+            ])->values(),
+        ])->values()->toBase();
     }
 
     private function findQuote(Request $request, int $id): Quote

@@ -128,6 +128,11 @@ it('montre les devis envoyés du client, sans coût ni note interne, et rien des
     expect($detail->json('data.sections'))->toHaveCount(1)
         ->and($detail->json('data.sections.0.lines.0'))->toMatchArray(['designation' => 'Caméra', 'unit_price' => 15_000, 'line_total' => 30_000])
         ->and($detail->getContent())->not->toContain('unit_cost')->not->toContain('coefficient')->not->toContain('Marge à revoir')->not->toContain('masquée');
+    // Devis groupé : le contenu du devis regroupé, avec les mêmes limites
+    expect($detail->json('data.grouped_quotes'))->toHaveCount(1)
+        ->and($detail->json('data.grouped_quotes.0'))->toMatchArray(['id' => $grouped->id, 'number' => $grouped->number])
+        ->and($detail->json('data.grouped_quotes.0.sections'))->toHaveCount(1)
+        ->and($detail->json('data.grouped_quotes.0.sections.0.lines.0'))->toMatchArray(['designation' => 'Caméra', 'line_total' => 30_000]);
     expect(substr(callAs($token, 'GET', "portal/quotes/{$sent->id}/pdf")->assertOk()->getContent(), 0, 4))->toBe('%PDF');
 
     foreach ([...$hidden, $grouped] as $quote) {
