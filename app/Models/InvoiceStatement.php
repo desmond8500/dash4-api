@@ -52,14 +52,16 @@ class InvoiceStatement extends Model
         return $this->invoices->filter(fn (Invoice $i) => $i->status !== InvoiceStatus::Cancelled)->values();
     }
 
-    /** @return array{total: int, paid: int, credited: int, remaining: int} */
+    /** @return array{total: int, paid: int, deposits: int, credited: int, remaining: int} `deposits` : acomptes, compris dans `paid` */
     public function totals(): array
     {
+        $this->loadMissing('invoices.depositPayments');
         $invoices = $this->countedInvoices();
 
         return [
             'total' => (int) $invoices->sum('total'),
             'paid' => (int) $invoices->sum('paid_amount'),
+            'deposits' => (int) $invoices->sum(fn (Invoice $i) => $i->depositPayments->sum('amount')),
             'credited' => (int) $invoices->sum('credited_amount'),
             'remaining' => (int) $invoices->sum(fn (Invoice $i) => $i->remainingAmount()),
         ];

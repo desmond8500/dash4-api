@@ -246,7 +246,7 @@ final class QuotePdf
      */
     public static function statement(\App\Models\InvoiceStatement $statement, bool $details = true): DomPdf
     {
-        $statement->load(['client', 'invoices' => fn ($q) => $q->with(['client.phones', 'client.emails', 'project', 'quote.project', 'bankAccount', 'lines', 'payments', 'creditNotes'])]);
+        $statement->load(['client', 'invoices' => fn ($q) => $q->with(['client.phones', 'client.emails', 'project', 'quote.project', 'bankAccount', 'lines', 'payments', 'depositPayments', 'creditNotes'])]);
         $projects = $statement->invoices->map(fn (Invoice $i) => $i->project ?? $i->quote?->project);
         $company = self::issuer($projects->map(fn ($p) => $p?->id)->unique()->count() === 1 ? $projects->first() : null);
         $signatureOn = $company->signatureSettings()['invoice'] ?? true;

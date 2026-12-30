@@ -25,6 +25,17 @@ class InvoicePayment extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    /** Acompte payé sur le devis, déduit de cette facture (voir DepositDeductions). */
+    public function deposit(): BelongsTo
+    {
+        return $this->belongsTo(QuoteDeposit::class, 'quote_deposit_id')->withTrashed();
+    }
+
+    public function methodLabel(): string
+    {
+        return $this->quote_deposit_id ? 'Acompte' : $this->method->label();
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

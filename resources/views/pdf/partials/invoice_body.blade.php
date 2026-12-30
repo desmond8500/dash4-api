@@ -98,7 +98,9 @@
                 <tr class="light"><td>Avoir(s) {{ $invoice->creditNotes->pluck('number')->implode(', ') }}</td><td class="num">− {{ $money($invoice->credited_amount) }} {{ $symbol }}</td></tr>
             @endif
             @if ($invoice->paid_amount > 0 || $invoice->credited_amount > 0)
-                @if ($invoice->paid_amount > 0)<tr class="light"><td>Déjà réglé</td><td class="num">− {{ $money($invoice->paid_amount) }} {{ $symbol }}</td></tr>@endif
+                @php $depositsPaid = (int) $invoice->payments->whereNotNull('quote_deposit_id')->sum('amount'); @endphp
+                @if ($depositsPaid > 0)<tr class="light"><td>Acompte(s) déjà payé(s)</td><td class="num">− {{ $money($depositsPaid) }} {{ $symbol }}</td></tr>@endif
+                @if ($invoice->paid_amount > $depositsPaid)<tr class="light"><td>Déjà réglé</td><td class="num">− {{ $money($invoice->paid_amount - $depositsPaid) }} {{ $symbol }}</td></tr>@endif
                 <tr><td>RESTE À PAYER</td><td class="num"><strong>{{ $money($invoice->remainingAmount()) }} {{ $symbol }}</strong></td></tr>
             @endif
         </table>
@@ -114,7 +116,7 @@
     <table class="lines" style="margin-top:2mm">
         <thead><tr><th style="width:18%">Date</th><th>Mode</th><th>Référence</th><th class="num" style="width:20%">Montant</th></tr></thead>
         @foreach ($invoice->payments as $payment)
-            <tr><td>{{ $date($payment->paid_at) }}</td><td>{{ $payment->method->label() }}</td><td>{{ $payment->reference }}</td><td class="num right">{{ $money($payment->amount) }} {{ $symbol }}</td></tr>
+            <tr><td>{{ $date($payment->paid_at) }}</td><td>{{ $payment->methodLabel() }}</td><td>{{ $payment->reference }}</td><td class="num right">{{ $money($payment->amount) }} {{ $symbol }}</td></tr>
         @endforeach
     </table>
 </div>

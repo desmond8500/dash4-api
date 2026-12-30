@@ -14,6 +14,7 @@ use App\Models\InvoiceLine;
 use App\Models\InvoicePayment;
 use App\Models\Quote;
 use App\Models\QuoteDeposit;
+use App\Support\DepositDeductions;
 use App\Support\DocumentMailer;
 use App\Support\MailProjects;
 use App\Support\DocumentNumber;
@@ -110,6 +111,8 @@ class InvoiceController extends Controller
             'net_amount' => $q->netAmount(),
             'invoiced_net' => $invoiced = $q->invoicedNet(),
             'remaining_to_invoice' => max(0, $q->netAmount() - $invoiced),
+            // Acomptes payés (taxe comprise) qui seront déduits à l'émission
+            'deposits_paid' => DepositDeductions::available($q),
         ])->filter(fn (array $q) => $q['remaining_to_invoice'] > 0)->values()]);
     }
 
@@ -148,6 +151,7 @@ class InvoiceController extends Controller
             $deposit = QuoteDeposit::findOrFail($data['quote_deposit_id']);
             $this->ensureInvoiceable($deposit->quote);
             abort_if(Invoice::where('quote_deposit_id', $deposit->id)->where('status', '!=', 'cancelled')->exists(), 422, 'Cet acompte a déjà sa facture.');
+            DepositDeductions::ensureNotDeducted($deposit);
             $invoice = InvoiceBuilder::fromDeposit($deposit, $user);
         } elseif (! empty($data['quote_id'])) {
             $quote = Quote::findOrFail($data['quote_id']);
@@ -234,7 +238,7 @@ class InvoiceController extends Controller
 
     /**
      * POST /api/v1/invoices/{id}/issue — `issued_at` (aujourd'hui par défaut), `due_at` (30 jours par défaut).
-     * Numéro attribué dans l'ordre, puis la facture ne se modifie plus.
+     * Numéro attribué dans l'ordre, puis la facture ne se modifie plus. Les acomptes déjà payés sur le devis en sont déduits.
      */
     public function issue(Request $request, Invoice $invoice): InvoiceResource
     {
@@ -257,6 +261,7 @@ class InvoiceController extends Controller
                 'issued_by' => $request->user()->id,
             ])->save();
             $invoice->refreshPayments();
+            DepositDeductions::apply($invoice, $request->user());
         });
 
         return $this->full($invoice);
@@ -301,6 +306,16 @@ class InvoiceController extends Controller
         $payment->created_by = $request->user()->id;
         $invoice->payments()->save($payment);
         $invoice->refreshPayments();
+
+        return $this->full($invoice);
+    }
+
+    /** POST /api/v1/invoices/{id}/deduct-deposits — déduit les acomptes déjà payés sur le devis (facture émise avant leur paiement). */
+    public function deductDeposits(Request $request, Invoice $invoice): InvoiceResource
+    {
+        $this->authorize('update', $invoice);
+        abort_if($invoice->isDraft(), 422, "Les acomptes sont déduits à l'émission de la facture.");
+        abort_if(DepositDeductions::apply($invoice, $request->user()) === 0, 422, "Aucun acompte payé n'est à déduire de cette facture.");
 
         return $this->full($invoice);
     }
@@ -456,6 +471,8 @@ class InvoiceController extends Controller
 
     private function full(Invoice $invoice): InvoiceResource
     {
-        return new InvoiceResource($invoice->refresh()->load(self::FULL));
+        $invoice->refresh()->load(self::FULL);
+
+        return (new InvoiceResource($invoice))->withDeductible((int) DepositDeductions::plan($invoice)->sum('amount'));
     }
 }

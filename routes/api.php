@@ -492,6 +492,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('invoice-statements/{invoiceStatement}/pdf', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'pdf']);
         Route::get('invoice-statements/{invoiceStatement}/email-draft', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'emailDraft']);
         Route::post('invoice-statements/{invoiceStatement}/send', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'send']);
+        Route::post('invoice-statements/{invoiceStatement}/deduct-deposits', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'deductDeposits']);
         Route::post('invoice-statements/{invoiceStatement}/payments', [\App\Http\Controllers\Api\V1\InvoiceStatementController::class, 'addPayment']);
         Route::get('invoices/groupable-quotes', [InvoiceController::class, 'groupableQuotes']);
         Route::apiResource('invoices', InvoiceController::class);
@@ -500,6 +501,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('invoice-lines/{line}', [InvoiceController::class, 'removeLine']);
         Route::post('invoices/{invoice}/issue', [InvoiceController::class, 'issue']);
         Route::post('invoices/{invoice}/cancel', [InvoiceController::class, 'cancel']);
+        Route::post('invoices/{invoice}/deduct-deposits', [InvoiceController::class, 'deductDeposits']);
         Route::post('invoices/{invoice}/payments', [InvoiceController::class, 'addPayment']);
         Route::delete('invoice-payments/{payment}', [InvoiceController::class, 'removePayment']);
         Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf');

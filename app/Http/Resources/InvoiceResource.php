@@ -8,6 +8,16 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin \App\Models\Invoice — réservé à invoices.view (jamais un technicien). */
 class InvoiceResource extends JsonResource
 {
+    private ?int $deductible = null;
+
+    /** Sur la fiche : acomptes payés sur le devis, à déduire de cette facture. */
+    public function withDeductible(int $amount): static
+    {
+        $this->deductible = $amount;
+
+        return $this;
+    }
+
     public function toArray(Request $request): array
     {
         $user = $request->user();
@@ -49,6 +59,10 @@ class InvoiceResource extends JsonResource
             'tax_amount' => $this->tax_amount,
             'total' => $this->total,
             'paid_amount' => $this->paid_amount,
+            // Acomptes du devis déduits (compris dans `paid_amount`)
+            'deposits_amount' => $this->whenLoaded('depositPayments', fn () => (int) $this->depositPayments->sum('amount'),
+                fn () => $this->relationLoaded('payments') ? (int) $this->payments->whereNotNull('quote_deposit_id')->sum('amount') : new \Illuminate\Http\Resources\MissingValue),
+            'deductible_deposits' => $this->when($this->deductible !== null, $this->deductible),
             'credited_amount' => (int) $this->credited_amount,
             'remaining_amount' => $this->remainingAmount(),
             'creditable_amount' => $this->creditableAmount(),
@@ -58,7 +72,8 @@ class InvoiceResource extends JsonResource
                 'id' => $p->id,
                 'amount' => $p->amount,
                 'paid_at' => $p->paid_at?->toDateString(),
-                'method' => ['value' => $p->method->value, 'label' => $p->method->label()],
+                'method' => ['value' => $p->method->value, 'label' => $p->methodLabel()],
+                'quote_deposit_id' => $p->quote_deposit_id,
                 'reference' => $p->reference,
                 'note' => $p->note,
                 'creator' => AttachmentResources::author($p->creator),

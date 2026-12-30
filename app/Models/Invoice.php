@@ -101,6 +101,12 @@ class Invoice extends Model
         return $this->hasMany(InvoicePayment::class)->orderBy('paid_at')->orderBy('id');
     }
 
+    /** Acomptes du devis déduits de la facture. */
+    public function depositPayments(): HasMany
+    {
+        return $this->hasMany(InvoicePayment::class)->whereNotNull('quote_deposit_id')->orderBy('paid_at')->orderBy('id');
+    }
+
     public function emails(): HasMany
     {
         return $this->hasMany(QuoteEmail::class)->latest('sent_at');

@@ -9,6 +9,7 @@ use App\Models\Quote;
 use App\Models\QuoteDeposit;
 use App\Enums\ExpenseStatus;
 use App\Models\Expense;
+use App\Support\DepositDeductions;
 use App\Support\QuoteEditing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,11 @@ class QuoteMoneyController extends Controller
             $data['amount'] = (int) round($quote->total * $data['percent'] / 100);
             unset($data['percent']);
         }
-        $deposit->update($data);
+        $deposit->fill($data);
+        if ($deposit->isDirty(['amount', 'is_paid'])) {
+            DepositDeductions::ensureNotDeducted($deposit);
+        }
+        $deposit->save();
 
         return $this->respond($quote);
     }
@@ -57,6 +62,7 @@ class QuoteMoneyController extends Controller
         $quote = $deposit->quote;
         $this->authorize('update', $quote);
         $this->need($request, 'prices.view');
+        DepositDeductions::ensureNotDeducted($deposit);
         $deposit->delete();
 
         return $this->respond($quote);

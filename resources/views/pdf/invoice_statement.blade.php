@@ -51,7 +51,7 @@
             <td class="center">{{ $date($row->due_at) }}</td>
             <td>{{ $row->title }}@if ($row->project)<div class="ref">Projet {{ $row->project->name }}</div>@endif @if ($cancelled)<div class="ref">Facture annulée</div>@endif</td>
             <td class="num right">{{ $cancelled ? '—' : $money($row->total) }}</td>
-            <td class="num right">{{ $cancelled ? '—' : $money($row->paid_amount + $row->credited_amount) }}</td>
+            <td class="num right">{{ $cancelled ? '—' : $money($row->paid_amount + $row->credited_amount) }}@if (! $cancelled && $row->depositPayments->isNotEmpty())<div class="ref">dont acompte {{ $money($row->depositPayments->sum('amount')) }}</div>@endif</td>
             <td class="num right">{{ $cancelled ? '—' : $money($row->remainingAmount()) }}</td>
         </tr>
     @endforeach
@@ -64,7 +64,8 @@
         <table class="totals">
             <tr><td>TOTAL DES FACTURES</td><td class="num">{{ $money($totals['total']) }} {{ $symbol }}</td></tr>
             @if ($totals['credited'] > 0)<tr class="light"><td>Avoirs</td><td class="num">− {{ $money($totals['credited']) }} {{ $symbol }}</td></tr>@endif
-            @if ($totals['paid'] > 0)<tr class="light"><td>Déjà réglé</td><td class="num">− {{ $money($totals['paid']) }} {{ $symbol }}</td></tr>@endif
+            @if ($totals['deposits'] > 0)<tr class="light"><td>Acomptes déjà payés</td><td class="num">− {{ $money($totals['deposits']) }} {{ $symbol }}</td></tr>@endif
+            @if ($totals['paid'] > $totals['deposits'])<tr class="light"><td>Déjà réglé</td><td class="num">− {{ $money($totals['paid'] - $totals['deposits']) }} {{ $symbol }}</td></tr>@endif
             <tr class="grand"><td>RESTE À PAYER</td><td class="num">{{ $money($totals['remaining']) }} {{ $symbol }}</td></tr>
         </table>
     </td>

@@ -9,6 +9,7 @@ use App\Http\Resources\InvoiceStatementResource;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\InvoiceStatement;
+use App\Support\DepositDeductions;
 use App\Support\DocumentMailer;
 use App\Support\MailProjects;
 use App\Support\DocumentNumber;
@@ -28,7 +29,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class InvoiceStatementController extends Controller
 {
-    private const FULL = ['client:id,name', 'invoices.project:id,name', 'emails.sender:id,firstname,lastname', 'creator:id,firstname,lastname'];
+    private const FULL = ['client:id,name', 'invoices.project:id,name', 'invoices.depositPayments', 'emails.sender:id,firstname,lastname', 'creator:id,firstname,lastname'];
 
     private const PAYABLE = [InvoiceStatus::Issued, InvoiceStatus::PartiallyPaid];
 
@@ -36,7 +37,7 @@ class InvoiceStatementController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', InvoiceStatement::class);
-        $query = InvoiceStatement::query()->with(['client:id,name', 'invoices'])
+        $query = InvoiceStatement::query()->with(['client:id,name', 'invoices.depositPayments'])
             ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->integer('client_id')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%'.$request->string('search').'%';
@@ -48,7 +49,7 @@ class InvoiceStatementController extends Controller
         return InvoiceStatementResource::collection($query->paginate(SyncQuery::perPage($request)));
     }
 
-    /** POST /api/v1/invoice-statements — `invoice_ids` (factures émises, pas encore réglées, d'un même client), `title`, `notes`. */
+    /** POST /api/v1/invoice-statements — `invoice_ids` (factures émises, pas encore réglées, d'un même client), `title`, `notes` ; les acomptes déjà payés sur les devis sont déduits des factures, sauf `deduct_deposits=0`. */
     public function store(Request $request): JsonResponse
     {
         $this->authorize('create', InvoiceStatement::class);
@@ -58,6 +59,7 @@ class InvoiceStatementController extends Controller
             'invoice_ids.*' => ['integer', 'distinct'],
             'title' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'deduct_deposits' => ['sometimes', 'boolean'],
         ], ['invoice_ids.min' => 'Choisissez au moins deux factures.', 'invoice_ids.required' => 'Choisissez les factures à grouper.'], ['title' => 'titre', 'notes' => 'texte']);
 
         if (! empty($data['client_uuid']) && $existing = InvoiceStatement::withTrashed()->where('client_uuid', $data['client_uuid'])->first()) {
@@ -85,6 +87,9 @@ class InvoiceStatementController extends Controller
             $statement->created_by = $request->user()->id;
             $statement->save();
             $statement->invoices()->attach($invoices->modelKeys());
+            if ($data['deduct_deposits'] ?? true) {
+                $statement->invoices()->get()->each(fn (Invoice $i) => DepositDeductions::apply($i, $request->user()));
+            }
 
             return $statement;
         });
@@ -133,7 +138,9 @@ class InvoiceStatementController extends Controller
     {
         $this->authorize('update', $invoiceStatement);
         $numbers = $invoiceStatement->countedInvoices()->pluck('number')->implode(', ');
-        $remaining = number_format($invoiceStatement->totals()['remaining'], 0, ',', ' ');
+        $totals = $invoiceStatement->totals();
+        $remaining = number_format($totals['remaining'], 0, ',', ' ');
+        $deposits = $totals['deposits'] > 0 ? ', acomptes de '.number_format($totals['deposits'], 0, ',', ' ').' F CFA déduits' : '';
         $projects = MailProjects::statement($invoiceStatement);
         $about = $projects->label() ? " ({$projects->label()})" : '';
 
@@ -142,7 +149,7 @@ class InvoiceStatementController extends Controller
             $request->user(),
             $projects->subject("Relevé de factures {$invoiceStatement->number}"),
             "Bonjour,\n\nVeuillez trouver ci-joint le relevé {$invoiceStatement->number}, qui regroupe nos factures {$numbers}{$about}.\n"
-                ."Montant restant à régler : {$remaining} F CFA.\n\n"
+                ."Montant restant à régler : {$remaining} F CFA{$deposits}.\n\n"
                 .'Nous restons à votre disposition pour toute question.',
         )]);
     }
@@ -202,8 +209,24 @@ class InvoiceStatementController extends Controller
         return $this->full($invoiceStatement);
     }
 
+    /** POST /api/v1/invoice-statements/{id}/deduct-deposits — déduit des factures du relevé les acomptes déjà payés sur leurs devis. */
+    public function deductDeposits(Request $request, InvoiceStatement $invoiceStatement): InvoiceStatementResource
+    {
+        $this->authorize('update', $invoiceStatement);
+        $deducted = DB::transaction(fn () => $invoiceStatement->invoices()->get()->sum(fn (Invoice $i) => DepositDeductions::apply($i, $request->user())));
+        abort_if($deducted === 0, 422, "Aucun acompte payé n'est à déduire des factures de ce relevé.");
+
+        return $this->full($invoiceStatement);
+    }
+
     private function full(InvoiceStatement $statement): InvoiceStatementResource
     {
-        return new InvoiceStatementResource($statement->refresh()->load(self::FULL));
+        $statement->refresh()->load(self::FULL);
+        $taken = [];
+        $deductible = (int) $statement->invoices->sum(function (Invoice $i) use (&$taken) {
+            return DepositDeductions::plan($i, $taken)->sum('amount');
+        });
+
+        return (new InvoiceStatementResource($statement))->withDeductible($deductible);
     }
 }
