@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Article;
 use App\Models\Client;
 use App\Models\ClientAccount;
 use App\Models\Invoice;
@@ -283,4 +284,25 @@ it('liste les équipements de chaque système, sans identifiants, adresse IP ni 
         ->and(array_column($rows, 'secondary'))->toBe([false, true, false])
         ->and($rows[0])->toMatchArray(['model' => 'DS-7616', 'location' => 'RDC', 'quantity' => 1, 'status' => ['value' => 'commissioned', 'label' => 'Mis en service']])
         ->and($page->getContent())->not->toContain('192.168.1.64')->not->toContain('azerty99')->not->toContain('SN-4471')->not->toContain('mal rang');
+});
+
+it("range les équipements par niveau et donne l'article sans son coût ni sa référence", function () {
+    $project = Project::factory()->create(['client_id' => $this->client->id]);
+    $project->forceFill(['client_visible' => true])->save();
+    $building = $project->buildings()->create(['name' => 'Siège']);
+    $first = $building->levels()->create(['name' => 'R+1', 'position' => 2]);
+    $ground = $building->levels()->create(['name' => 'RDC', 'position' => 1]);
+    $room = $ground->rooms()->create(['name' => 'Accueil']);
+    $article = Article::factory()->create(['designation' => 'Caméra dôme 4 MP', 'reference' => 'REF-FOURNISSEUR', 'unit_cost' => 73_451]);
+    $system = $project->installedSystems()->create(['name' => 'Vidéosurveillance']);
+    $system->equipment()->create(['name' => 'Sans niveau', 'status' => 'planned']);
+    $system->equipment()->create(['name' => 'Caméra couloir', 'level_id' => $first->id, 'article_id' => $article->id, 'quantity' => 3, 'status' => 'installed']);
+    $system->equipment()->create(['name' => 'Caméra accueil', 'level_id' => $ground->id, 'room_id' => $room->id, 'article_id' => $article->id, 'status' => 'installed']);
+
+    $page = callAs(portalToken(portalAccount($this->client)), 'GET', "portal/projects/{$project->id}")->assertOk();
+    $rows = $page->json('data.systems.0.equipment');
+    expect(array_column($rows, 'name'))->toBe(['Caméra accueil', 'Caméra couloir', 'Sans niveau'])
+        ->and($rows[0])->toMatchArray(['level' => ['name' => 'RDC', 'building' => 'Siège'], 'room' => 'Accueil', 'article' => ['id' => $article->id, 'name' => 'Caméra dôme 4 MP']])
+        ->and($rows[2])->toMatchArray(['level' => null, 'room' => null, 'article' => null])
+        ->and($page->getContent())->not->toContain('REF-FOURNISSEUR')->not->toContain('73451');
 });

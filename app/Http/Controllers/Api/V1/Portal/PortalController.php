@@ -54,7 +54,7 @@ class PortalController extends Controller
     public function project(Request $request, int $id): JsonResponse
     {
         $client = $this->client($request);
-        $project = Portal::projects($client)->with(['installedSystems' => fn ($q) => $q->with(['building:id,name', 'equipment.level', 'equipment.room.level'])->orderBy('position')->orderBy('id')])->findOrFail($id);
+        $project = Portal::projects($client)->with(['installedSystems' => fn ($q) => $q->with(['building:id,name', 'equipment.level.building', 'equipment.room.level.building', 'equipment.article:id,designation'])->orderBy('position')->orderBy('id')])->findOrFail($id);
 
         return response()->json(['data' => [
             ...$this->projectRow($project),
@@ -187,22 +187,28 @@ class PortalController extends Controller
 
     /**
      * Équipements d'un système, chaque équipement secondaire sous son équipement principal ; sans ceux déposés.
+     * Rangés par bâtiment et niveau (sans niveau à la fin). De l'article, la désignation seulement, pour les totaux.
      * Jamais les caractéristiques (adresses IP, identifiants…), le numéro de série ni la description.
      */
     private function equipmentRows(Collection $equipment): Collection
     {
         $shown = $equipment->filter(fn (Equipment $e) => $e->status !== EquipmentStatus::Removed);
+        $level = fn (Equipment $e) => $e->room?->level ?? $e->level;
         $row = fn (Equipment $e, bool $child) => [
             'id' => $e->id,
             'name' => $e->name,
             'model' => $e->model,
-            'location' => collect([($e->room?->level ?? $e->level)?->name, $e->room?->name])->filter()->implode(' · ') ?: null,
+            'location' => collect([$level($e)?->name, $e->room?->name])->filter()->implode(' · ') ?: null,
+            'level' => ($l = $level($e)) ? ['name' => $l->name, 'building' => $l->building?->name] : null,
+            'room' => $e->room?->name,
+            'article' => $e->article ? ['id' => $e->article->id, 'name' => $e->article->designation] : null,
             'quantity' => $e->quantity,
             'status' => ['value' => $e->status->value, 'label' => $e->status->label()],
             'secondary' => $child,
         ];
 
         return $shown->filter(fn (Equipment $e) => ! $e->parent_id || ! $shown->contains('id', $e->parent_id))
+            ->sortBy(fn (Equipment $e) => ($l = $level($e)) ? [0, (int) $l->building?->position, (int) $l->building_id, (int) $l->position, $l->id] : [1, 0, 0, 0, 0])
             ->flatMap(fn (Equipment $e) => [$row($e, false), ...$shown->where('parent_id', $e->id)->map(fn (Equipment $c) => $row($c, true))->values()->all()])
             ->values()->toBase();
     }
