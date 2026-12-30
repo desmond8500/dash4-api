@@ -23,6 +23,9 @@
     .md hr { border: none; border-top: 1px solid {{ $c['border'] }}; }
     .md a { color: {{ $c['main'] }}; }
     table { width: 100%; border-collapse: collapse; }
+    .md table { margin: 0 0 2mm; }
+    .md table th, .md table td { border: 1px solid {{ $c['border'] }}; padding: 1mm 1.5mm; vertical-align: top; font-size: inherit; }
+    .md table th { background: {{ $c['pale'] }}; color: {{ $c['main'] }}; font-weight: bold; }
     .meta td { vertical-align: top; padding: 0; }
     .box { border: 1px solid {{ $c['border'] }}; border-radius: 4px; padding: 3mm; }
 

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr">
-<head><meta charset="utf-8"></head>
+<head><meta charset="utf-8"><style>table { border-collapse: collapse; margin: 0 0 12px; } th, td { border: 1px solid #d1d5db; padding: 4px 8px; vertical-align: top; } th { background: #f3f4f6; text-align: left; }</style></head>
 <body style="font-family: Arial, sans-serif; font-size: 14px; color: #1f2937; line-height: 1.5;">
     <div style="max-width: 640px;">
         {{-- $message est réservé par Laravel (objet du message, pour intégrer l'image) --}}

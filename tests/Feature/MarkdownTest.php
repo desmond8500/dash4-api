@@ -21,3 +21,9 @@ it('fournit la directive @markdown aux vues', function () {
     $html = \Illuminate\Support\Facades\Blade::render('<div>@markdown($t)</div>', ['t' => '**fait**']);
     expect($html)->toContain('<strong>fait</strong>');
 });
+
+it("rend un tableau de l'éditeur, cases vides et mise en forme comprises", function () {
+    $html = Markdown::html("Matériel :\n\n| Zone | Qté |\n| --- | --- |\n| **RDC** | 4 |\n|  |  |\n\nFin");
+    expect(substr_count($html, '<tr>'))->toBe(3)
+        ->and($html)->toContain('<th>Zone</th>')->toContain('<td><strong>RDC</strong></td>')->toContain('<p>Fin</p>');
+});
