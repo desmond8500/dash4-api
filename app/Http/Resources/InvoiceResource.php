@@ -27,6 +27,8 @@ class InvoiceResource extends JsonResource
                 ->unique('source_quote_id')->map(fn ($l) => ['id' => $l->sourceQuote->id, 'number' => $l->sourceQuote->number, 'title' => $l->sourceQuote->title])->values()),
             'statements' => $this->whenLoaded('statements', fn () => $this->statements->map(fn ($s) => ['id' => $s->id, 'number' => $s->number])->values()),
             'quote_deposit_id' => $this->quote_deposit_id,
+            // Montré dans l'espace client
+            'client_visible' => (bool) $this->client_visible,
             'client_id' => $this->client_id,
             'client' => $this->whenLoaded('client', fn () => $this->client ? ['id' => $this->client->id, 'name' => $this->client->name] : null),
             'project_id' => $this->project_id,

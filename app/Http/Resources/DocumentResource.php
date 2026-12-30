@@ -15,6 +15,8 @@ class DocumentResource extends JsonResource
             'name' => $this->name,
             'mime_type' => $this->mime_type,
             'size' => $this->size,
+            // Montré dans l'espace client
+            'client_visible' => (bool) $this->client_visible,
             // Téléchargement avec le jeton de connexion (fichier privé)
             'download_path' => "documents/{$this->id}/download",
             'creator' => $this->whenLoaded('creator', fn () => AttachmentResources::author($this->creator)),

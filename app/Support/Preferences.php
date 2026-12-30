@@ -35,6 +35,7 @@ final class Preferences
         Notifications\TaskAssignedNotification::class => 'tasks',
         Notifications\SiteAssignedNotification::class => 'tasks',
         Notifications\ClientRequestNotification::class => 'requests',
+        Notifications\ClientQuestionNotification::class => 'requests',
         Notifications\TechShareNotification::class => 'tech',
         Notifications\AccessRequestNotification::class => 'tech',
         Notifications\ExpenseNotification::class => 'expenses',

@@ -122,6 +122,30 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
     Route::post('auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
 
+    // Espace client : comptes `ClientAccount`, jamais ceux de l'équipe
+    Route::prefix('portal')->name('portal.')->group(function () {
+        Route::post('auth/login', [\App\Http\Controllers\Api\V1\Portal\PortalAuthController::class, 'login'])->middleware('throttle:login');
+        Route::post('auth/forgot-password', [\App\Http\Controllers\Api\V1\Portal\PortalAuthController::class, 'forgot'])->middleware('throttle:5,1');
+        Route::post('auth/password', [\App\Http\Controllers\Api\V1\Portal\PortalAuthController::class, 'password'])->middleware('throttle:10,1');
+
+        Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsurePortalAccount::class])->controller(\App\Http\Controllers\Api\V1\Portal\PortalController::class)->group(function () {
+            Route::get('me', [\App\Http\Controllers\Api\V1\Portal\PortalAuthController::class, 'me']);
+            Route::post('auth/logout', [\App\Http\Controllers\Api\V1\Portal\PortalAuthController::class, 'logout']);
+            Route::get('overview', 'overview');
+            Route::get('projects/{id}', 'project')->whereNumber('id');
+            Route::get('quotes/{id}', 'quote')->whereNumber('id');
+            Route::post('quotes/{id}/messages', 'ask')->whereNumber('id')->middleware('throttle:10,1');
+            // Génération de PDF : coûteuse pour le serveur
+            Route::middleware('throttle:30,1')->group(function () {
+                Route::get('quotes/{id}/pdf', 'quotePdf')->whereNumber('id');
+                Route::get('invoices/{id}/pdf', 'invoicePdf')->whereNumber('id');
+                Route::get('reports/{id}/pdf', 'reportPdf')->whereNumber('id');
+                Route::get('reception-reports/{id}/pdf', 'receptionPdf')->whereNumber('id');
+                Route::get('documents/{id}/download', 'document')->whereNumber('id');
+            });
+        });
+    });
+
     Route::middleware(['auth:sanctum', EnsureUserIsActive::class, \App\Http\Middleware\ReadOnlyViewer::class])->group(function () {
         Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
@@ -180,6 +204,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('clients/{client}/logo', [ClientLogoController::class, 'store']);
         Route::delete('clients/{client}/logo', [ClientLogoController::class, 'destroy']);
         Route::apiResource('contacts', ContactController::class);
+
+        // Espace client, côté équipe : accès, visibilité, questions sur les devis
+        Route::controller(\App\Http\Controllers\Api\V1\ClientPortalController::class)->group(function () {
+            Route::get('clients/{client}/portal', 'show');
+            Route::post('clients/{client}/portal-accounts', 'store');
+            Route::patch('portal-accounts/{account}', 'update');
+            Route::post('portal-accounts/{account}/invite', 'invite')->middleware('throttle:10,1');
+            Route::delete('portal-accounts/{account}', 'destroy');
+            Route::put('client-visibility/{type}/{id}', 'visibility')->whereNumber('id');
+            Route::get('quotes/{quote}/client-messages', 'messages');
+            Route::post('quotes/{quote}/client-messages', 'reply');
+        });
 
         Route::get('client-requests/summary', [ClientRequestController::class, 'summary'])->name('client-requests.summary');
         Route::apiResource('client-requests', ClientRequestController::class)

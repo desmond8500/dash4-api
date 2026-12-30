@@ -132,6 +132,10 @@ class AppServiceProvider extends ServiceProvider
 
         // API : 120 requêtes par minute par utilisateur (ou par IP sans connexion)
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
-            ->by($request->user()?->id ?: $request->ip()));
+            ->by($request->user() instanceof \App\Models\ClientAccount ? 'portal:'.$request->user()->id : ($request->user()?->id ?: $request->ip())));
+
+        // Jeton d'un compte client : seulement sur l'espace client ; jeton de l'équipe : partout ailleurs
+        \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(fn ($token, bool $valid) => $valid
+            && ($token->tokenable instanceof \App\Models\ClientAccount) === request()->is('api/v1/portal/*'));
     }
 }

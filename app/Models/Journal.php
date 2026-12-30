@@ -37,6 +37,16 @@ class Journal extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Espace client : un rapport passé à un autre projet n'est plus montré tant qu'on ne le décide pas
+        static::updating(function (Journal $j): void {
+            if ($j->isDirty('project_id')) {
+                $j->client_visible = false;
+            }
+        });
+    }
+
     public function sections(): HasMany
     {
         return $this->hasMany(JournalSection::class)->orderBy('position')->orderBy('id');

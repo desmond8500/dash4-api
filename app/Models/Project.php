@@ -43,6 +43,16 @@ class Project extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Espace client : un projet passé à un autre client n'est plus montré tant qu'on ne le décide pas
+        static::updating(function (Project $p): void {
+            if ($p->isDirty('client_id')) {
+                $p->client_visible = false;
+            }
+        });
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class)->withTrashed();

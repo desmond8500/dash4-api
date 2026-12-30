@@ -45,6 +45,8 @@ class ProjectResource extends JsonResource
             'logo_url' => $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null,
             'photo_url' => $this->photo_path ? Storage::disk('public')->url($this->photo_path) : null,
             'is_favorite' => $this->is_favorite,
+            // Montré dans l'espace client
+            'client_visible' => (bool) $this->client_visible,
             'notes_count' => $this->whenCounted('notes'),
             'links_count' => $this->whenCounted('links'),
             'documents_count' => $this->whenCounted('documents'),

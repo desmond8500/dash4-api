@@ -33,6 +33,8 @@ class ReceptionReportResource extends JsonResource
                 'logo_url' => $this->{"{$key}_logo_path"} ? Storage::disk('public')->url($this->{"{$key}_logo_path"}) : null,
             ])->values(),
             'observations' => $this->observations,
+            // Montré dans l'espace client
+            'client_visible' => (bool) $this->client_visible,
             'reserves' => array_values(array_map(fn ($r) => ['text' => (string) ($r['text'] ?? ''), 'lifted_at' => $r['lifted_at'] ?? null], $this->reserves ?? [])),
             'systems' => $this->whenLoaded('systems', fn () => $this->systems->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'progress' => $s->progress])->values()),
             'creator' => $this->whenLoaded('creator', fn () => AttachmentResources::author($this->creator)),

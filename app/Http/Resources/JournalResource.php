@@ -30,6 +30,8 @@ class JournalResource extends JsonResource
             'task_id' => $this->task_id,
             'task' => $this->whenLoaded('task', fn () => $this->task ? ['id' => $this->task->id, 'title' => $this->task->title] : null),
             'summary' => $this->summary,
+            // Montré dans l'espace client
+            'client_visible' => (bool) $this->client_visible,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
             'sections' => $this->whenLoaded('sections', fn () => $this->sections->map(fn ($s) => [
