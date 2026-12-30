@@ -263,3 +263,24 @@ it('donne le projet de chaque devis, avec un lien seulement s\'il est montré', 
     callAs($token, 'GET', "portal/quotes/{$b->id}")->assertJsonPath('data.project.visible', false);
     callAs($token, 'GET', "portal/projects/{$hidden->id}")->assertNotFound();
 });
+
+it('liste les équipements de chaque système, sans identifiants, adresse IP ni numéro de série', function () {
+    $project = Project::factory()->create(['client_id' => $this->client->id]);
+    $project->forceFill(['client_visible' => true])->save();
+    $system = $project->installedSystems()->create(['name' => 'Vidéosurveillance']);
+    $level = $project->buildings()->create(['name' => 'Siège'])->levels()->create(['name' => 'RDC']);
+    $nvr = $system->equipment()->create([
+        'name' => 'Enregistreur', 'model' => 'DS-7616', 'level_id' => $level->id, 'status' => 'commissioned', 'serial_number' => 'SN-4471', 'description' => 'Baie mal rangée',
+        'characteristics' => [['label' => 'IP', 'value' => '192.168.1.64'], ['label' => 'Mot de passe', 'value' => 'azerty99']],
+    ]);
+    $system->equipment()->create(['name' => 'Caméra dôme', 'quantity' => 4, 'status' => 'installed']);
+    $system->equipment()->create(['name' => 'Disque 4 To', 'parent_id' => $nvr->id, 'status' => 'installed']);
+    $system->equipment()->create(['name' => 'Ancienne caméra', 'status' => 'removed']);
+
+    $page = callAs(portalToken(portalAccount($this->client)), 'GET', "portal/projects/{$project->id}")->assertOk();
+    $rows = $page->json('data.systems.0.equipment');
+    expect(array_column($rows, 'name'))->toBe(['Enregistreur', 'Disque 4 To', 'Caméra dôme'])
+        ->and(array_column($rows, 'secondary'))->toBe([false, true, false])
+        ->and($rows[0])->toMatchArray(['model' => 'DS-7616', 'location' => 'RDC', 'quantity' => 1, 'status' => ['value' => 'commissioned', 'label' => 'Mis en service']])
+        ->and($page->getContent())->not->toContain('192.168.1.64')->not->toContain('azerty99')->not->toContain('SN-4471')->not->toContain('mal rang');
+});

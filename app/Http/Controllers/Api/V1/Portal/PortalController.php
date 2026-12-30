@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1\Portal;
 
+use App\Enums\EquipmentStatus;
 use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Document;
+use App\Models\Equipment;
 use App\Models\Invoice;
 use App\Models\PortalMessage;
 use App\Models\Project;
@@ -52,13 +54,14 @@ class PortalController extends Controller
     public function project(Request $request, int $id): JsonResponse
     {
         $client = $this->client($request);
-        $project = Portal::projects($client)->with(['installedSystems' => fn ($q) => $q->with('building:id,name')->orderBy('position')->orderBy('id')])->findOrFail($id);
+        $project = Portal::projects($client)->with(['installedSystems' => fn ($q) => $q->with(['building:id,name', 'equipment.level', 'equipment.room.level'])->orderBy('position')->orderBy('id')])->findOrFail($id);
 
         return response()->json(['data' => [
             ...$this->projectRow($project),
             'address' => $project->address,
             'systems' => $project->installedSystems->map(fn ($s) => [
                 'id' => $s->id, 'name' => $s->name, 'building' => $s->building?->name, 'progress' => (int) $s->progress,
+                'equipment' => $this->equipmentRows($s->equipment),
             ])->values(),
             // Interventions au planning : les dates seulement (le titre d'une tâche est interne)
             'interventions' => Task::query()->where('project_id', $project->id)->whereIn('status', TaskStatus::open())
@@ -180,6 +183,28 @@ class PortalController extends Controller
     private function thread(Quote $quote): Collection
     {
         return PortalMessage::query()->where('quote_id', $quote->id)->orderBy('id')->get()->map(fn (PortalMessage $m) => $m->present());
+    }
+
+    /**
+     * Équipements d'un système, chaque équipement secondaire sous son équipement principal ; sans ceux déposés.
+     * Jamais les caractéristiques (adresses IP, identifiants…), le numéro de série ni la description.
+     */
+    private function equipmentRows(Collection $equipment): Collection
+    {
+        $shown = $equipment->filter(fn (Equipment $e) => $e->status !== EquipmentStatus::Removed);
+        $row = fn (Equipment $e, bool $child) => [
+            'id' => $e->id,
+            'name' => $e->name,
+            'model' => $e->model,
+            'location' => collect([($e->room?->level ?? $e->level)?->name, $e->room?->name])->filter()->implode(' · ') ?: null,
+            'quantity' => $e->quantity,
+            'status' => ['value' => $e->status->value, 'label' => $e->status->label()],
+            'secondary' => $child,
+        ];
+
+        return $shown->filter(fn (Equipment $e) => ! $e->parent_id || ! $shown->contains('id', $e->parent_id))
+            ->flatMap(fn (Equipment $e) => [$row($e, false), ...$shown->where('parent_id', $e->id)->map(fn (Equipment $c) => $row($c, true))->values()->all()])
+            ->values()->toBase();
     }
 
     /** @return array<string, mixed> */
