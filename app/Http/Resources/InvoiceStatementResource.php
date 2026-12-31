@@ -35,6 +35,7 @@ class InvoiceStatementResource extends JsonResource
                 $totals = $this->totals();
 
                 return [
+                    'manual_order' => $this->hasManualOrder(),
                     'invoices_count' => $this->invoices->count(),
                     'total' => $totals['total'],
                     'paid_amount' => $totals['paid'],

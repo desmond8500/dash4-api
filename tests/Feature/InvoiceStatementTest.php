@@ -122,3 +122,25 @@ it('refuse de laisser moins de deux factures, ou d\'ajouter un brouillon ou la f
     Sanctum::actingAs(userWithRole('technician'));
     $patch($kept)->assertForbidden();
 });
+
+it('ordonne les factures à la main, sans changer la répartition des règlements, puis revient à l\'ordre des dates', function () {
+    $statement = $this->postJson('/api/v1/invoice-statements', ['invoice_ids' => [$this->recent->id, $this->old->id]])->assertJsonPath('data.manual_order', false)->json('data');
+    $url = "/api/v1/invoice-statements/{$statement['id']}";
+    $third = statementInvoice($this->client, 30_000, 'FAC-2026-0107', 60);
+    $numbers = fn ($response) => array_column($response->assertOk()->json('data.invoices'), 'number');
+
+    expect($numbers($this->patchJson($url, ['invoice_ids' => [$this->recent->id, $this->old->id], 'manual_order' => true])->assertJsonPath('data.manual_order', true)))
+        ->toBe(['FAC-2026-0102', 'FAC-2026-0101']);
+    // Ajoutée : à la fin, même plus ancienne et quel que soit l'ordre envoyé ; un autre changement garde l'ordre
+    expect($numbers($this->patchJson($url, ['invoice_ids' => [$third->id, $this->old->id, $this->recent->id]])))->toBe(['FAC-2026-0102', 'FAC-2026-0101', 'FAC-2026-0107']);
+    expect($numbers($this->patchJson($url, ['title' => 'Trié'])))->toBe(['FAC-2026-0102', 'FAC-2026-0101', 'FAC-2026-0107']);
+    expect($this->getJson("{$url}/email-draft")->json('data.message'))->toContain('FAC-2026-0102, FAC-2026-0101, FAC-2026-0107');
+    expect(substr($this->get("{$url}/pdf")->assertOk()->getContent(), 0, 4))->toBe('%PDF');
+
+    // Le règlement va toujours à la plus ancienne d'abord
+    $this->postJson("{$url}/payments", ['amount' => 30_000, 'method' => 'cash'])->assertOk();
+    expect($third->fresh()->status->value)->toBe('paid')->and($this->recent->fresh()->paid_amount)->toBe(0);
+
+    expect($numbers($this->patchJson($url, ['invoice_ids' => [$this->recent->id, $this->old->id, $third->id], 'manual_order' => false])->assertJsonPath('data.manual_order', false)))
+        ->toBe(['FAC-2026-0107', 'FAC-2026-0101', 'FAC-2026-0102']);
+});

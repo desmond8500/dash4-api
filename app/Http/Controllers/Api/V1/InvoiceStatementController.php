@@ -87,7 +87,7 @@ class InvoiceStatementController extends Controller
             $statement->save();
             $statement->invoices()->attach($invoices->modelKeys());
             if ($data['deduct_deposits'] ?? true) {
-                $statement->invoices()->get()->each(fn (Invoice $i) => DepositDeductions::apply($i, $request->user()));
+                $statement->invoicesByDate()->get()->each(fn (Invoice $i) => DepositDeductions::apply($i, $request->user()));
             }
 
             return $statement;
@@ -107,6 +107,8 @@ class InvoiceStatementController extends Controller
      * PATCH /api/v1/invoice-statements/{id} — `title`, `notes`, `issued_at`, `invoice_ids` (la liste complète des factures).
      * Une facture déjà dans le relevé peut y rester, même soldée ou annulée ; une facture ajoutée suit les règles de la création,
      * acomptes compris (`deduct_deposits=0` pour ne pas les déduire). Une facture retirée garde ses paiements.
+     * `manual_order` (avec `invoice_ids`) : 1 garde l'ordre de la liste, 0 revient à l'ordre des dates ; sans lui, l'ordre ne change
+     * pas et une facture ajoutée à un relevé ordonné à la main se met à la fin.
      */
     public function update(Request $request, InvoiceStatement $invoiceStatement): InvoiceStatementResource
     {
@@ -118,6 +120,7 @@ class InvoiceStatementController extends Controller
             'invoice_ids' => ['sometimes', 'array', 'min:2', 'max:100'],
             'invoice_ids.*' => ['integer', 'distinct'],
             'deduct_deposits' => ['sometimes', 'boolean'],
+            'manual_order' => ['sometimes', 'boolean'],
         ], ['invoice_ids.min' => 'Un relevé garde au moins deux factures.'], ['title' => 'titre', 'notes' => 'texte', 'issued_at' => 'date']);
 
         DB::transaction(function () use ($invoiceStatement, $data, $request) {
@@ -128,12 +131,16 @@ class InvoiceStatementController extends Controller
 
             // Verrou : deux modifications en même temps ne mélangent pas leurs listes
             InvoiceStatement::query()->whereKey($invoiceStatement->id)->lockForUpdate()->first();
-            $addedIds = array_diff($data['invoice_ids'], $invoiceStatement->invoices()->get()->modelKeys());
+            $before = $invoiceStatement->invoices()->get();
+            $manual = $data['manual_order'] ?? $before->contains(fn (Invoice $i) => $i->pivot->position !== null);
+            $addedIds = array_diff($data['invoice_ids'], $before->modelKeys());
             $added = Invoice::query()->whereKey($addedIds)->get();
             abort_if($added->count() !== count($addedIds), 404, 'Facture introuvable.');
             $added->each(fn (Invoice $i) => $this->ensureGroupable($i, $invoiceStatement->client_id));
 
-            $invoiceStatement->invoices()->sync($data['invoice_ids']);
+            // Ordre demandé, ou ordre actuel suivi des factures ajoutées
+            $ids = isset($data['manual_order']) ? $data['invoice_ids'] : [...array_intersect($before->modelKeys(), $data['invoice_ids']), ...$addedIds];
+            $invoiceStatement->invoices()->sync(collect($ids)->values()->mapWithKeys(fn ($id, $i) => [$id => ['position' => $manual ? $i + 1 : null]])->all());
             if ($data['deduct_deposits'] ?? true) {
                 $added->sortBy([['issued_at', 'asc'], ['id', 'asc']])->each(fn (Invoice $i) => DepositDeductions::apply($i, $request->user()));
             }
@@ -208,7 +215,7 @@ class InvoiceStatementController extends Controller
 
         DB::transaction(function () use ($invoiceStatement, $data, $request) {
             // Verrou : deux règlements en même temps ne dépassent pas le reste à payer
-            $invoices = $invoiceStatement->invoices()->lockForUpdate()->get()->filter(fn (Invoice $i) => in_array($i->status, self::PAYABLE, true));
+            $invoices = $invoiceStatement->invoicesByDate()->lockForUpdate()->get()->filter(fn (Invoice $i) => in_array($i->status, self::PAYABLE, true));
             $remaining = (int) $invoices->sum(fn (Invoice $i) => $i->remainingAmount());
             abort_if($data['amount'] > $remaining, 422, 'Le paiement dépasse le reste à payer du relevé ('.number_format($remaining, 0, ',', ' ').').');
 
@@ -239,7 +246,7 @@ class InvoiceStatementController extends Controller
     public function deductDeposits(Request $request, InvoiceStatement $invoiceStatement): InvoiceStatementResource
     {
         $this->authorize('update', $invoiceStatement);
-        $deducted = DB::transaction(fn () => $invoiceStatement->invoices()->get()->sum(fn (Invoice $i) => DepositDeductions::apply($i, $request->user())));
+        $deducted = DB::transaction(fn () => $invoiceStatement->invoicesByDate()->get()->sum(fn (Invoice $i) => DepositDeductions::apply($i, $request->user())));
         abort_if($deducted === 0, 422, "Aucun acompte payé n'est à déduire des factures de ce relevé.");
 
         return $this->full($invoiceStatement);

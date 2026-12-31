@@ -30,8 +30,15 @@ class InvoiceStatement extends Model
         return $this->belongsTo(Client::class)->withTrashed();
     }
 
-    /** De la plus ancienne à la plus récente. */
+    /** Dans l'ordre choisi à la main (`position`), sinon de la plus ancienne à la plus récente. */
     public function invoices(): BelongsToMany
+    {
+        return $this->belongsToMany(Invoice::class, 'invoice_statement_items')->withPivot('position')
+            ->orderBy('invoice_statement_items.position')->orderBy('invoices.issued_at')->orderBy('invoices.id');
+    }
+
+    /** De la plus ancienne à la plus récente, quel que soit l'ordre choisi : règlements et acomptes. */
+    public function invoicesByDate(): BelongsToMany
     {
         return $this->belongsToMany(Invoice::class, 'invoice_statement_items')->orderBy('invoices.issued_at')->orderBy('invoices.id');
     }
@@ -44,6 +51,11 @@ class InvoiceStatement extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function hasManualOrder(): bool
+    {
+        return $this->invoices->contains(fn (Invoice $i) => $i->pivot->position !== null);
     }
 
     /** @return \Illuminate\Support\Collection<int, Invoice> factures qui comptent (une facture annulée reste listée, sans montant) */
