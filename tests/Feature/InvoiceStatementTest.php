@@ -90,3 +90,35 @@ it('envoie le relevé par e-mail avec son PDF et le garde dans l\'historique ; l
     $this->recent->forceFill(['status' => 'cancelled'])->save();
     $this->getJson("/api/v1/invoice-statements/{$statement['id']}")->assertJsonPath('data.remaining_amount', 100_000)->assertJsonPath('data.invoices_count', 2);
 });
+
+it('modifie un relevé : date, texte, factures ajoutées et retirées, sans toucher aux paiements', function () {
+    $statement = $this->postJson('/api/v1/invoice-statements', ['invoice_ids' => [$this->recent->id, $this->old->id]])->json('data');
+    $url = "/api/v1/invoice-statements/{$statement['id']}";
+    $third = statementInvoice($this->client, 30_000, 'FAC-2026-0105', 2);
+
+    // La facture la plus ancienne est soldée : elle peut rester dans le relevé
+    $this->postJson("{$url}/payments", ['amount' => 100_000, 'method' => 'cash'])->assertOk();
+    $this->patchJson($url, ['title' => 'Relevé corrigé', 'issued_at' => '2026-12-15', 'notes' => 'À régler avant fin janvier', 'invoice_ids' => [$this->old->id, $this->recent->id, $third->id]])
+        ->assertOk()->assertJsonPath('data.number', $statement['number'])->assertJsonPath('data.title', 'Relevé corrigé')->assertJsonPath('data.issued_at', '2026-12-15')
+        ->assertJsonPath('data.notes', 'À régler avant fin janvier')->assertJsonPath('data.invoices_count', 3)->assertJsonPath('data.remaining_amount', 80_000);
+
+    $this->patchJson($url, ['invoice_ids' => [$this->recent->id, $third->id]])->assertOk()->assertJsonPath('data.total', 80_000)->assertJsonPath('data.title', 'Relevé corrigé');
+    expect($this->old->fresh())->status->value->toBe('paid')->paid_amount->toBe(100_000);
+
+    // Retirée puis soldée : elle ne revient pas
+    $this->patchJson($url, ['invoice_ids' => [$this->recent->id, $this->old->id]])->assertStatus(422);
+});
+
+it('refuse de laisser moins de deux factures, ou d\'ajouter un brouillon ou la facture d\'un autre client', function () {
+    $id = $this->postJson('/api/v1/invoice-statements', ['invoice_ids' => [$this->recent->id, $this->old->id]])->json('data.id');
+    $patch = fn (array $ids) => $this->patchJson("/api/v1/invoice-statements/{$id}", ['title' => 'Non enregistré', 'invoice_ids' => $ids]);
+    $kept = [$this->recent->id, $this->old->id];
+    $patch([$this->old->id])->assertStatus(422);
+    $patch([...$kept, statementInvoice(Client::factory()->create(), 1000, 'FAC-2026-0106')->id])->assertStatus(422);
+    $patch([...$kept, Invoice::factory()->create(['client_id' => $this->client->id])->id])->assertStatus(422);
+    $patch([...$kept, 999_999])->assertNotFound();
+    expect(InvoiceStatement::find($id))->title->toBe('Relevé de factures')->and(InvoiceStatement::find($id)->invoices()->count())->toBe(2);
+
+    Sanctum::actingAs(userWithRole('technician'));
+    $patch($kept)->assertForbidden();
+});

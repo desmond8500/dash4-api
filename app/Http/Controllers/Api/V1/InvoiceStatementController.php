@@ -19,6 +19,7 @@ use App\Support\SyncQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Enum;
 use Symfony\Component\HttpFoundation\Response;
@@ -70,9 +71,7 @@ class InvoiceStatementController extends Controller
         abort_if($invoices->count() !== count($data['invoice_ids']), 404, 'Facture introuvable.');
         $clientId = $invoices->first()->client_id;
         foreach ($invoices as $invoice) {
-            $name = $invoice->number ?? "« {$invoice->title} »";
-            abort_if($invoice->client_id !== $clientId, 422, "La facture {$name} n'est pas du même client que les autres.");
-            abort_unless(in_array($invoice->status, self::PAYABLE, true), 422, "La facture {$name} est « {$invoice->status->label()} » : seule une facture émise et non soldée se met dans un relevé.");
+            $this->ensureGroupable($invoice, $clientId);
         }
 
         $statement = DB::transaction(function () use ($data, $invoices, $clientId, $request) {
@@ -104,14 +103,41 @@ class InvoiceStatementController extends Controller
         return $this->full($invoiceStatement);
     }
 
-    /** PATCH /api/v1/invoice-statements/{id} — `title`, `notes`. */
+    /**
+     * PATCH /api/v1/invoice-statements/{id} — `title`, `notes`, `issued_at`, `invoice_ids` (la liste complète des factures).
+     * Une facture déjà dans le relevé peut y rester, même soldée ou annulée ; une facture ajoutée suit les règles de la création,
+     * acomptes compris (`deduct_deposits=0` pour ne pas les déduire). Une facture retirée garde ses paiements.
+     */
     public function update(Request $request, InvoiceStatement $invoiceStatement): InvoiceStatementResource
     {
         $this->authorize('update', $invoiceStatement);
-        $invoiceStatement->update($request->validate([
+        $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:255'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
-        ], [], ['title' => 'titre', 'notes' => 'texte']));
+            'issued_at' => ['sometimes', 'date'],
+            'invoice_ids' => ['sometimes', 'array', 'min:2', 'max:100'],
+            'invoice_ids.*' => ['integer', 'distinct'],
+            'deduct_deposits' => ['sometimes', 'boolean'],
+        ], ['invoice_ids.min' => 'Un relevé garde au moins deux factures.'], ['title' => 'titre', 'notes' => 'texte', 'issued_at' => 'date']);
+
+        DB::transaction(function () use ($invoiceStatement, $data, $request) {
+            $invoiceStatement->update(Arr::only($data, ['title', 'notes', 'issued_at']));
+            if (! isset($data['invoice_ids'])) {
+                return;
+            }
+
+            // Verrou : deux modifications en même temps ne mélangent pas leurs listes
+            InvoiceStatement::query()->whereKey($invoiceStatement->id)->lockForUpdate()->first();
+            $addedIds = array_diff($data['invoice_ids'], $invoiceStatement->invoices()->get()->modelKeys());
+            $added = Invoice::query()->whereKey($addedIds)->get();
+            abort_if($added->count() !== count($addedIds), 404, 'Facture introuvable.');
+            $added->each(fn (Invoice $i) => $this->ensureGroupable($i, $invoiceStatement->client_id));
+
+            $invoiceStatement->invoices()->sync($data['invoice_ids']);
+            if ($data['deduct_deposits'] ?? true) {
+                $added->sortBy([['issued_at', 'asc'], ['id', 'asc']])->each(fn (Invoice $i) => DepositDeductions::apply($i, $request->user()));
+            }
+        });
 
         return $this->full($invoiceStatement);
     }
@@ -217,6 +243,13 @@ class InvoiceStatementController extends Controller
         abort_if($deducted === 0, 422, "Aucun acompte payé n'est à déduire des factures de ce relevé.");
 
         return $this->full($invoiceStatement);
+    }
+
+    private function ensureGroupable(Invoice $invoice, int $clientId): void
+    {
+        $name = $invoice->number ?? "« {$invoice->title} »";
+        abort_if($invoice->client_id !== $clientId, 422, "La facture {$name} n'est pas du même client que les autres.");
+        abort_unless(in_array($invoice->status, self::PAYABLE, true), 422, "La facture {$name} est « {$invoice->status->label()} » : seule une facture émise et non soldée se met dans un relevé.");
     }
 
     private function full(InvoiceStatement $statement): InvoiceStatementResource

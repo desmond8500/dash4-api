@@ -79,6 +79,15 @@ it("laisse le choix à la création, puis déduit d'un relevé existant", functi
     $this->postJson($url)->assertStatus(422);
 });
 
+it("déduit les acomptes d'une facture ajoutée à un relevé, sauf demande contraire", function (bool $deduct, int $remaining) {
+    $a = ($this->issuedBefore)(depositQuote($this->client, 500_000), 'FAC-2026-0806', 30);
+    $b = ($this->issuedBefore)(depositQuote($this->client, 300_000), 'FAC-2026-0807', 20);
+    $added = ($this->issuedBefore)(depositQuote($this->client, 1_000_000, [400_000]), 'FAC-2026-0808', 10);
+    $id = $this->postJson('/api/v1/invoice-statements', ['invoice_ids' => [$a->id, $b->id]])->assertCreated()->json('data.id');
+    $this->patchJson("/api/v1/invoice-statements/{$id}", ['invoice_ids' => [$a->id, $b->id, $added->id], 'deduct_deposits' => $deduct])
+        ->assertOk()->assertJsonPath('data.remaining_amount', $remaining);
+})->with([[true, 1_400_000], [false, 1_800_000]]);
+
 it("ne déduit pas deux fois : acompte facturé à part, ou déjà saisi à la main", function () {
     // Acompte avec sa facture : déjà compté dans « Déjà facturé »
     $quote = depositQuote($this->client, 1_000_000);
